@@ -113,8 +113,9 @@ export default function UploadExportPanel({
   const totalCount = categories.length;
 
   return (
-    <div className="bg-white rounded border border-neutral-200 p-6 space-y-6 flex flex-col h-full">
-      <div>
+    <div className="bg-white rounded border border-neutral-200 p-6 flex flex-col h-full min-h-0">
+      {/* Title and Description — stays fixed at top */}
+      <div className="shrink-0 mb-4">
         <h2 className="text-lg font-semibold text-blue-900 mb-2">Export Configuration</h2>
         <p className="text-sm text-neutral-600">
           Select one or more display categories to export. All associated product data will be included.
@@ -122,14 +123,14 @@ export default function UploadExportPanel({
       </div>
 
       {fetchError && (
-        <div className="bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700">
+        <div className="shrink-0 bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700 mb-3">
           <strong>Error loading categories:</strong> {fetchError}
         </div>
       )}
 
-      {/* Category Selection */}
-      <div className="space-y-3 flex-1 flex flex-col">
-        <div className="flex items-center justify-between mb-3">
+      {/* Category Selection — expands and scrolls internally */}
+      <div className="flex-1 min-h-0 flex flex-col mb-4">
+        <div className="shrink-0 flex items-center justify-between mb-3">
           <label className="font-medium text-sm text-neutral-700">
             Display Categories ({selectedCount} of {totalCount} selected)
           </label>
@@ -172,21 +173,21 @@ export default function UploadExportPanel({
             }
             idPrefix="cat"
             ariaLabel="Display Categories"
-            className="flex-1 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-2"
+            className="flex-1 min-h-0 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-2"
           />
         )}
       </div>
 
-      {/* Export Format (Future: could add options) */}
-      <div>
+      {/* Export Format — stays fixed above buttons */}
+      <div className="shrink-0 mb-4">
         <label className="block text-sm font-medium text-neutral-700 mb-2">Export Format</label>
         <div className="flex items-center gap-2 text-sm text-neutral-600">
           <span>✓ Excel (.xlsx)</span>
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex gap-3 pt-4 border-t">
+      {/* Action Buttons — stays fixed at bottom */}
+      <div className="shrink-0 flex gap-3 pt-4 border-t">
         <Button
           onClick={handleGenerateExport}
           disabled={loading || selectedCategories.length === 0}

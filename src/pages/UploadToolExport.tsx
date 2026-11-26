@@ -47,9 +47,9 @@ export default function UploadToolExport() {
   };
 
   return (
-    <div className="h-full flex flex-col gap-6 overflow-y-auto">
+    <div className="h-full flex flex-col min-h-0">
       {/* Header */}
-      <div>
+      <div className="shrink-0 pb-4">
         <h1 className="text-2xl font-bold text-blue-900">Upload Tool Export</h1>
         <p className="text-sm text-neutral-600 mt-1">
           Export product data, pricing, and components for selected display categories.
@@ -58,7 +58,7 @@ export default function UploadToolExport() {
 
       {/* Error Banner */}
       {error && (
-        <div className="bg-red-50 border border-red-300 rounded p-4 text-red-700 text-sm flex items-start gap-3">
+        <div className="shrink-0 bg-red-50 border border-red-300 rounded p-4 text-red-700 text-sm flex items-start gap-3 mb-4">
           <span className="text-lg">⚠</span>
           <div>
             <p className="font-semibold">Export Error</p>
@@ -73,10 +73,10 @@ export default function UploadToolExport() {
         </div>
       )}
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+      {/* Main Content Grid — expands to fill remaining space */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
         {/* Export Configuration Panel */}
-        <div>
+        <div className="min-h-0">
           <UploadExportPanel
             onExportStart={handleExportStart}
             onExportComplete={handleExportComplete}
@@ -85,7 +85,7 @@ export default function UploadToolExport() {
         </div>
 
         {/* Export Preview Panel */}
-        <div>
+        <div className="min-h-0">
           <ExportPreview
             result={exportResult}
             onDownload={handleDownload}
@@ -95,7 +95,7 @@ export default function UploadToolExport() {
       </div>
 
       {/* Footer Info */}
-      <div className="bg-neutral-50 border border-neutral-200 rounded p-4 text-xs text-neutral-600">
+      <div className="shrink-0 bg-neutral-50 border border-neutral-200 rounded p-4 text-xs text-neutral-600 mt-4">
         <p>
           <strong>System Information:</strong> Product Manager Upload Tool (PMUT) | System Code: 181 |
           Function Code: 7786
