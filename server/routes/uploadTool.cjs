@@ -77,9 +77,12 @@ router.post('/upload-tool/export', async (req, res) => {
     `;
 
     // Query 2: Get detailed export data with all 19 columns
-    // Matches sample file "10_12_2026_DataExport Tubing.xls"
-    // Data from: s_product_header, s_season_product_price, PricingSeason, s_product, s_display_category
+    // UNION of two pricing types:
+    // 1. Season-based pricing from s_season_product_price
+    // 2. Date range pricing from s_date_range_product_price
+    // This matches the production export format
     const productSql = `
+      -- Season-based pricing
       SELECT
         sph.product_header_code AS PHC,
         sph.description AS [PHC Description],
@@ -107,6 +110,36 @@ router.post('/upload-tool/export', async (req, res) => {
       INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
       LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
       WHERE sdc.display_category_code IN (${categoryParams})
+      
+      UNION ALL
+      
+      -- Date range pricing
+      SELECT
+        sph.product_header_code AS PHC,
+        sph.description AS [PHC Description],
+        sph.display_order AS [Display Order],
+        sdc.description AS [Display Category],
+        sp.product_code AS Component,
+        sp.description AS [Component Description],
+        CONVERT(DATE, sdrpp.effective_date) AS [Effective Date],
+        CONVERT(DATE, sdrpp.expiration_date) AS [Expiration Date],
+        NULL AS [Master Season],
+        NULL AS [Season Code],
+        NULL AS [Season Description],
+        NULL AS [Location Code],
+        NULL AS [Location Description],
+        ISNULL(CAST(sdrpp.price AS VARCHAR(20)), '0.00') AS Price,
+        sph.active_ind AS [Active Indicator],
+        sdrpp.price_allocation_ind AS [Price Allocation Indicator],
+        sdrpp.discount_allocation_ind AS [Discount Allocation Indicator],
+        sdrpp.commission_allocation_ind AS [Commission Allocation Indicator],
+        'D' AS [Pricing Type]
+      FROM s_display_category sdc
+      INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
+      INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
+      INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
+      WHERE sdc.display_category_code IN (${categoryParams})
+      
       ORDER BY sdc.display_order, sph.display_order, sp.product_code;
     `;
 
