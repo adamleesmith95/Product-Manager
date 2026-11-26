@@ -82,65 +82,66 @@ router.post('/upload-tool/export', async (req, res) => {
     // 2. Date range pricing from s_date_range_product_price
     // This matches the production export format
     const productSql = `
-      -- Season-based pricing
-      SELECT
-        sph.product_header_code AS PHC,
-        sph.description AS [PHC Description],
-        sph.display_order AS [Display Order],
-        sdc.description AS [Display Category],
-        sp.product_code AS Component,
-        sp.description AS [Component Description],
-        NULL AS [Effective Date],
-        NULL AS [Expiration Date],
-        mps.Description AS [Master Season],
-        ps.PricingSeasonCode AS [Season Code],
-        ps.Description AS [Season Description],
-        NULL AS [Location Code],
-        NULL AS [Location Description],
-        ISNULL(CAST(spp.price AS VARCHAR(20)), '0.00') AS Price,
-        sph.active_ind AS [Active Indicator],
-        spp.price_allocation_ind AS [Price Allocation Indicator],
-        spp.discount_allocation_ind AS [Discount Allocation Indicator],
-        spp.commission_allocation_ind AS [Commission Allocation Indicator],
-        'S' AS [Pricing Type]
-      FROM s_display_category sdc
-      INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
-      INNER JOIN dbo.s_season_product_price spp ON sph.product_header_code = spp.product_header_code
-      INNER JOIN s_product sp ON spp.product_code = sp.product_code
-      INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
-      LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-      WHERE sdc.display_category_code IN (${categoryParams})
-      
-      UNION ALL
-      
-      -- Date range pricing
-      SELECT
-        sph.product_header_code AS PHC,
-        sph.description AS [PHC Description],
-        sph.display_order AS [Display Order],
-        sdc.description AS [Display Category],
-        sp.product_code AS Component,
-        sp.description AS [Component Description],
-        CONVERT(DATE, sdrpp.effective_date) AS [Effective Date],
-        CONVERT(DATE, sdrpp.expiration_date) AS [Expiration Date],
-        NULL AS [Master Season],
-        NULL AS [Season Code],
-        NULL AS [Season Description],
-        NULL AS [Location Code],
-        NULL AS [Location Description],
-        ISNULL(CAST(sdrpp.price AS VARCHAR(20)), '0.00') AS Price,
-        sph.active_ind AS [Active Indicator],
-        sdrpp.price_allocation_ind AS [Price Allocation Indicator],
-        sdrpp.discount_allocation_ind AS [Discount Allocation Indicator],
-        sdrpp.commission_allocation_ind AS [Commission Allocation Indicator],
-        'D' AS [Pricing Type]
-      FROM s_display_category sdc
-      INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
-      INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
-      INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
-      WHERE sdc.display_category_code IN (${categoryParams})
-      
-      ORDER BY sdc.display_order, sph.display_order, sp.product_code;
+      SELECT * FROM (
+        -- Season-based pricing
+        SELECT
+          sph.product_header_code AS PHC,
+          sph.description AS [PHC Description],
+          sph.display_order AS [Display Order],
+          sdc.description AS [Display Category],
+          sp.product_code AS Component,
+          sp.description AS [Component Description],
+          NULL AS [Effective Date],
+          NULL AS [Expiration Date],
+          mps.Description AS [Master Season],
+          ps.PricingSeasonCode AS [Season Code],
+          ps.Description AS [Season Description],
+          NULL AS [Location Code],
+          NULL AS [Location Description],
+          ISNULL(CAST(spp.price AS VARCHAR(20)), '0.00') AS Price,
+          sph.active_ind AS [Active Indicator],
+          spp.price_allocation_ind AS [Price Allocation Indicator],
+          spp.discount_allocation_ind AS [Discount Allocation Indicator],
+          spp.commission_allocation_ind AS [Commission Allocation Indicator],
+          'S' AS [Pricing Type]
+        FROM s_display_category sdc
+        INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
+        INNER JOIN dbo.s_season_product_price spp ON sph.product_header_code = spp.product_header_code
+        INNER JOIN s_product sp ON spp.product_code = sp.product_code
+        INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
+        LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
+        WHERE sdc.display_category_code IN (${categoryParams})
+        
+        UNION ALL
+        
+        -- Date range pricing
+        SELECT
+          sph.product_header_code AS PHC,
+          sph.description AS [PHC Description],
+          sph.display_order AS [Display Order],
+          sdc.description AS [Display Category],
+          sp.product_code AS Component,
+          sp.description AS [Component Description],
+          CONVERT(DATE, sdrpp.effective_date) AS [Effective Date],
+          CONVERT(DATE, sdrpp.expiration_date) AS [Expiration Date],
+          NULL AS [Master Season],
+          NULL AS [Season Code],
+          NULL AS [Season Description],
+          NULL AS [Location Code],
+          NULL AS [Location Description],
+          ISNULL(CAST(sdrpp.price AS VARCHAR(20)), '0.00') AS Price,
+          sph.active_ind AS [Active Indicator],
+          sdrpp.price_allocation_ind AS [Price Allocation Indicator],
+          sdrpp.discount_allocation_ind AS [Discount Allocation Indicator],
+          sdrpp.commission_allocation_ind AS [Commission Allocation Indicator],
+          'D' AS [Pricing Type]
+        FROM s_display_category sdc
+        INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
+        INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
+        INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
+        WHERE sdc.display_category_code IN (${categoryParams})
+      ) AS combined
+      ORDER BY [Display Order], [PHC], Component;
     `;
 
     // Execute queries with parameters
