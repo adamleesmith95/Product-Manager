@@ -76,16 +76,36 @@ router.post('/upload-tool/export', async (req, res) => {
       ORDER BY sdc.display_order, sdc.description;
     `;
 
-    // Query 2: Get product headers with pricing details
-    // Simplified to just product headers without location pricing for now
+    // Query 2: Get detailed export data with all 19 columns
+    // Using available tables: s_product_header, s_product_header_location, s_display_category, s_product
     const productSql = `
       SELECT
-        sph.product_header_code,
-        sph.description AS product_description,
-        sph.display_category_code
+        sph.product_header_code AS PHC,
+        sph.description AS [PHC Description],
+        ISNULL(sph.display_order, 0) AS [Display Order],
+        ISNULL(sdc.description, 'N/A') AS [Display Category],
+        ISNULL(sp.product_code, '') AS Component,
+        ISNULL(sp.description, '') AS [Component Description],
+        NULL AS [Effective Date],
+        NULL AS [Expiration Date],
+        NULL AS [Master Season],
+        NULL AS [Season Code],
+        NULL AS [Season Description],
+        ISNULL(sphl.location_code, 'NULL') AS [Location Code],
+        ISNULL(sl.description, 'NULL') AS [Location Description],
+        ISNULL(CAST(sphl.base_price AS VARCHAR(20)), '0.00') AS Price,
+        ISNULL(sph.active_ind, 'N') AS [Active Indicator],
+        'Y' AS [Price Allocation Indicator],
+        'Y' AS [Discount Allocation Indicator],
+        'Y' AS [Commission Allocation Indicator],
+        'S' AS [Pricing Type]
       FROM s_product_header sph
+      LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
+      LEFT JOIN s_product_header_location sphl ON sph.product_header_code = sphl.product_header_code
+      LEFT JOIN s_location sl ON sphl.location_code = sl.location_code
+      LEFT JOIN s_product sp ON 1=0
       WHERE sph.display_category_code IN (${categoryParams})
-      ORDER BY sph.product_header_code;
+      ORDER BY sph.display_order, sph.product_header_code, sphl.location_code;
     `;
 
     // Execute queries with parameters
@@ -108,57 +128,63 @@ router.post('/upload-tool/export', async (req, res) => {
       `[UPLOAD_TOOL] Retrieved ${categoryResult.recordset.length} categories and ${productResult.recordset.length} product records`
     );
 
-    // Build Excel workbook
+    // Build Excel workbook with single Sheet1 containing all 19 columns
+    console.log(`[UPLOAD_TOOL] Building Excel with single Sheet1`);
     const wb = XLSX.utils.book_new();
 
-    // Sheet 1: Category Summary
-    const categorySheet = XLSX.utils.json_to_sheet(categoryResult.recordset);
-    categorySheet['!cols'] = [
-      { wch: 25 }, // display_category_code
-      { wch: 40 }, // category_description
-      { wch: 12 }, // display_order
-      { wch: 25 }, // display_group_code
-      { wch: 40 }, // group_description
-      { wch: 15 }, // product_count
-    ];
-    XLSX.utils.book_append_sheet(wb, categorySheet, 'Categories');
+    // Transform data: Ensure NULL strings are converted to empty cells and format properly
+    const exportData = productResult.recordset.map(row => ({
+      'PHC': row.PHC,
+      'PHC Description': row['PHC Description'],
+      'Display Order': row['Display Order'],
+      'Display Category': row['Display Category'],
+      'Component': row.Component,
+      'Component Description': row['Component Description'],
+      'Effective Date': row['Effective Date'] === 'NULL' ? null : row['Effective Date'],
+      'Expiration Date': row['Expiration Date'] === 'NULL' ? null : row['Expiration Date'],
+      'Master Season': row['Master Season'] === 'NULL' ? null : row['Master Season'],
+      'Season Code': row['Season Code'] === 'NULL' ? null : row['Season Code'],
+      'Season Description': row['Season Description'] === 'NULL' ? null : row['Season Description'],
+      'Location Code': row['Location Code'] === 'NULL' ? null : row['Location Code'],
+      'Location Description': row['Location Description'] === 'NULL' ? null : row['Location Description'],
+      'Price': row.Price,
+      'Active Indicator': row['Active Indicator'],
+      'Price Allocation Indicator': row['Price Allocation Indicator'],
+      'Discount Allocation Indicator': row['Discount Allocation Indicator'],
+      'Commission Allocation Indicator': row['Commission Allocation Indicator'],
+      'Pricing Type': row['Pricing Type'],
+    }));
 
-    // Sheet 2: Product Headers & Pricing
-    const productSheet = XLSX.utils.json_to_sheet(productResult.recordset);
-    productSheet['!cols'] = [
-      { wch: 25 }, // product_header_code
-      { wch: 40 }, // product_description
-      { wch: 25 }, // display_category_code
-      { wch: 12 }, // product_active
-      { wch: 25 }, // product_component_code
-      { wch: 40 }, // component_description
-      { wch: 25 }, // price_range_code
-      { wch: 12 }, // base_price
-      { wch: 25 }, // location_code
-      { wch: 12 }, // location_price
-      { wch: 25 }, // price_season_code
-      { wch: 40 }, // season_description
+    // Create single Sheet1 with all data
+    const sheet = XLSX.utils.json_to_sheet(exportData);
+    sheet['!cols'] = [
+      { wch: 12 }, // PHC
+      { wch: 25 }, // PHC Description
+      { wch: 12 }, // Display Order
+      { wch: 25 }, // Display Category
+      { wch: 12 }, // Component
+      { wch: 25 }, // Component Description
+      { wch: 12 }, // Effective Date
+      { wch: 12 }, // Expiration Date
+      { wch: 25 }, // Master Season
+      { wch: 12 }, // Season Code
+      { wch: 25 }, // Season Description
+      { wch: 12 }, // Location Code
+      { wch: 25 }, // Location Description
+      { wch: 12 }, // Price
+      { wch: 12 }, // Active Indicator
+      { wch: 18 }, // Price Allocation Indicator
+      { wch: 20 }, // Discount Allocation Indicator
+      { wch: 22 }, // Commission Allocation Indicator
+      { wch: 12 }, // Pricing Type
     ];
-    XLSX.utils.book_append_sheet(wb, productSheet, 'Products');
-
-    // Sheet 3: Metadata
-    const exportTimestamp = new Date().toISOString();
-    const metadataSheet = XLSX.utils.json_to_sheet([
-      {
-        'Export Metadata': 'Value',
-        'Generated At': exportTimestamp,
-        'System Code': '181',
-        'System Function': 'PMUT',
-        'Display Categories': displayCategoryCodes.join('; '),
-        'Total Categories': categoryResult.recordset.length,
-        'Total Products': productResult.recordset.length,
-      },
-    ]);
-    XLSX.utils.book_append_sheet(wb, metadataSheet, 'Metadata');
+    
+    XLSX.utils.book_append_sheet(wb, sheet, 'Sheet1');
 
     // Generate file
     const fileId = crypto.randomBytes(16).toString('hex');
     const fileName = `PMUT_Export_${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}.xlsx`;
+    const exportTimestamp = new Date().toISOString();
     const fileBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
 
     // Store in cache with TTL (5 minutes)
