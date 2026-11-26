@@ -102,7 +102,7 @@ router.post('/upload-tool/export', async (req, res) => {
       FROM s_product_header sph
       LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
       LEFT JOIN s_product_header_location sphl ON sph.product_header_code = sphl.product_header_code
-      LEFT JOIN s_location sl ON sphl.location_code = sl.location_code
+      LEFT JOIN dbo.s_location sl ON sphl.location_code = sl.location_code
       LEFT JOIN s_product sp ON 1=0
       WHERE sph.display_category_code IN (${categoryParams})
       ORDER BY sph.display_order, sph.product_header_code, sphl.location_code;
