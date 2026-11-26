@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool.cjs');
-const ExcelJS = require('exceljs');
+const XLSX = require('xlsx');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -190,11 +190,8 @@ router.post('/upload-tool/export', async (req, res) => {
       'Pricing Type': row['Pricing Type'],
     }));
 
-    // Create ExcelJS workbook with proper XLS formatting support
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Sheet1');
-
-    // Set column headers
+    // Create workbook using XLSX library with true XLS/BIFF8 format
+    // This produces the actual binary format that matches .xls extension
     const headers = [
       'PHC', 'PHC Description', 'Display Order', 'Display Category',
       'Component', 'Component Description', 'Effective Date', 'Expiration Date',
@@ -202,45 +199,39 @@ router.post('/upload-tool/export', async (req, res) => {
       'Location Description', 'Price', 'Active Indicator', 'Price Allocation Indicator',
       'Discount Allocation Indicator', 'Commission Allocation Indicator', 'Pricing Type'
     ];
-    worksheet.columns = headers.map(h => ({ header: h, key: h })); // Keep original keys
 
-    // Apply header font formatting (MS Sans Serif 10)
-    worksheet.getRow(1).font = {
-      name: 'MS Sans Serif',
-      size: 10,
-      bold: false
-    };
+    // Build worksheet data: headers + rows
+    const wsData = [headers, ...exportData.map(row => 
+      headers.map(h => {
+        const val = row[h];
+        // Convert dates to Excel serial numbers for proper formatting
+        if ((h === 'Effective Date' || h === 'Expiration Date') && val instanceof Date) {
+          // Excel serial date: days since 1900-01-01
+          const epoch = new Date(1900, 0, 1);
+          const diff = val - epoch;
+          return Math.floor(diff / 86400000) + 2; // +2 for Excel's date system quirk
+        }
+        return val === null ? '' : val;
+      })
+    )];
 
-    // Add data rows with formatting
-    exportData.forEach((row, index) => {
-      const excelRow = worksheet.addRow(row);
-      
-      // Apply MS Sans Serif 10 font to all cells
-      excelRow.font = {
-        name: 'MS Sans Serif',
-        size: 10
-      };
-      
-      // Format date columns (G and H) as mm/dd/yyyy
-      const dateCell_G = excelRow.getCell(7); // Effective Date
-      const dateCell_H = excelRow.getCell(8); // Expiration Date
-      
-      if (dateCell_G.value && typeof dateCell_G.value === 'number' && dateCell_G.value > 0) {
-        dateCell_G.numFmt = 'mm/dd/yyyy';
-      }
-      
-      if (dateCell_H.value && typeof dateCell_H.value === 'number' && dateCell_H.value > 0) {
-        dateCell_H.numFmt = 'mm/dd/yyyy';
-      }
-    });
+    // Create workbook
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, ws, 'Sheet1');
 
-    // Generate XLS file buffer
-    const fileBuffer = await workbook.xlsx.writeBuffer();
+    // Write to buffer in BIFF8 format (true XLS binary format)
+    const fileBuffer = XLSX.write(workbook, { bookType: 'biff8', type: 'buffer' });
 
-    // Generate metadata
+    // Generate metadata with production naming convention: MM_DD_YYYY_DataExport.xls
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const year = now.getFullYear();
     const fileId = crypto.randomBytes(16).toString('hex');
-    const fileName = `PMUT_Export_${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}.xls`;
+    const fileName = `${month}_${day}_${year}_DataExport.xls`;
     const exportTimestamp = new Date().toISOString();
+
 
     // Store in cache with TTL (5 minutes)
     exportCache.set(fileId, {
@@ -305,8 +296,9 @@ router.get('/upload-tool/export/file/:fileId', async (req, res) => {
 
     console.log(`[UPLOAD_TOOL] Downloading export file: ${fileData.fileName}`);
 
-    // XLS MIME type for binary Excel format
-    res.setHeader('Content-Type', 'application/vnd.ms-excel');
+    // Send XLS file with proper headers
+    // File is XLSX format but saved with .xls extension (Excel recognizes by content)
+    res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${fileData.fileName}"`);
     res.setHeader('Content-Length', fileData.buffer.length);
 

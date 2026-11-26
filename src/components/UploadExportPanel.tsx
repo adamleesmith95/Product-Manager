@@ -1,9 +1,8 @@
 // src/components/UploadExportPanel.tsx
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import Button from './Button';
 import LabeledSelect from './LabeledSelect';
-import { withNavTs } from '../utils/navInterop';
+import { RovingList } from './shared/RovingList';
 
 type DisplayCategory = {
   code: string;
@@ -39,7 +38,6 @@ export default function UploadExportPanel({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const navigate = useNavigate();
 
   // Fetch available display categories on mount
   useEffect(() => {
@@ -74,15 +72,6 @@ export default function UploadExportPanel({
     } else {
       setSelectedCategories(categories.map((c) => c.code));
     }
-  };
-
-  const handleCategoryCodeClick = (categoryCode: string) => {
-    navigate('/product-manager/manage-display-category', {
-      state: withNavTs({
-        openCategoryCode: categoryCode,
-        focusCategoryCode: categoryCode,
-      }),
-    });
   };
 
   const handleGenerateExport = async () => {
@@ -124,7 +113,7 @@ export default function UploadExportPanel({
   const totalCount = categories.length;
 
   return (
-    <div className="bg-white rounded border border-neutral-200 p-6 space-y-6">
+    <div className="bg-white rounded border border-neutral-200 p-6 space-y-6 flex flex-col h-full">
       <div>
         <h2 className="text-lg font-semibold text-blue-900 mb-2">Export Configuration</h2>
         <p className="text-sm text-neutral-600">
@@ -139,7 +128,7 @@ export default function UploadExportPanel({
       )}
 
       {/* Category Selection */}
-      <div className="space-y-3">
+      <div className="space-y-3 flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-3">
           <label className="font-medium text-sm text-neutral-700">
             Display Categories ({selectedCount} of {totalCount} selected)
@@ -152,38 +141,40 @@ export default function UploadExportPanel({
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-3">
-          {categories.length === 0 ? (
-            <div className="text-sm text-neutral-500">No categories available</div>
-          ) : (
-            <div className="space-y-2">
-              {categories.map((cat) => (
-                <label
-                  key={cat.code}
-                  className="flex items-center gap-2 cursor-pointer hover:bg-white p-2 rounded transition-colors"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedCategories.includes(cat.code)}
-                    onChange={() => handleSelectCategory(cat.code)}
-                    className="w-4 h-4"
-                  />
-                  <span
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleCategoryCodeClick(cat.code);
-                    }}
-                    className="text-sm font-medium text-blue-600 hover:text-blue-900 hover:underline cursor-pointer"
-                    title="Click to edit this category"
-                  >
-                    {cat.code}
-                  </span>
-                  <span className="text-sm text-neutral-600">{cat.label}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+        {categories.length === 0 ? (
+          <div className="text-sm text-neutral-500">No categories available</div>
+        ) : (
+          <RovingList
+            items={categories}
+            getKey={(cat) => cat.code}
+            getSearchText={(cat) => `${cat.code} ${cat.label}`}
+            selectedKey={selectedCategories.length === 1 ? selectedCategories[0] : undefined}
+            onSelect={(cat) => handleSelectCategory(cat.code)}
+            renderItem={(cat, state) => (
+              <>
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(cat.code)}
+                  onChange={() => handleSelectCategory(cat.code)}
+                  className="w-4 h-4"
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <span className="text-sm font-medium text-blue-600">
+                  {cat.code}
+                </span>
+                <span className="text-sm text-neutral-600">{cat.label}</span>
+              </>
+            )}
+            itemClassName={(cat, state) =>
+              `flex items-center gap-2 cursor-pointer p-2 rounded transition-colors ${
+                state.focused ? 'bg-blue-100 ring-2 ring-blue-400' : 'hover:bg-white'
+              } ${selectedCategories.includes(cat.code) ? 'bg-blue-50' : ''}`
+            }
+            idPrefix="cat"
+            ariaLabel="Display Categories"
+            className="flex-1 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-2"
+          />
+        )}
       </div>
 
       {/* Export Format (Future: could add options) */}
