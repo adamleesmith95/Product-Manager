@@ -1,7 +1,9 @@
 // src/components/UploadExportPanel.tsx
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Button from './Button';
 import LabeledSelect from './LabeledSelect';
+import { withNavTs } from '../utils/navInterop';
 
 type DisplayCategory = {
   code: string;
@@ -37,6 +39,7 @@ export default function UploadExportPanel({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   // Fetch available display categories on mount
   useEffect(() => {
@@ -71,6 +74,15 @@ export default function UploadExportPanel({
     } else {
       setSelectedCategories(categories.map((c) => c.code));
     }
+  };
+
+  const handleCategoryCodeClick = (categoryCode: string) => {
+    navigate('/product-manager/manage-display-category', {
+      state: withNavTs({
+        openCategoryCode: categoryCode,
+        focusCategoryCode: categoryCode,
+      }),
+    });
   };
 
   const handleGenerateExport = async () => {
@@ -140,7 +152,7 @@ export default function UploadExportPanel({
           </button>
         </div>
 
-        <div className="max-h-64 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-3">
+        <div className="max-h-96 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-3">
           {categories.length === 0 ? (
             <div className="text-sm text-neutral-500">No categories available</div>
           ) : (
@@ -156,7 +168,16 @@ export default function UploadExportPanel({
                     onChange={() => handleSelectCategory(cat.code)}
                     className="w-4 h-4"
                   />
-                  <span className="text-sm font-medium text-neutral-700">{cat.code}</span>
+                  <span
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleCategoryCodeClick(cat.code);
+                    }}
+                    className="text-sm font-medium text-blue-600 hover:text-blue-900 hover:underline cursor-pointer"
+                    title="Click to edit this category"
+                  >
+                    {cat.code}
+                  </span>
                   <span className="text-sm text-neutral-600">{cat.label}</span>
                 </label>
               ))}
