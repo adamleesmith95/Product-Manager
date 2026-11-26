@@ -77,35 +77,37 @@ router.post('/upload-tool/export', async (req, res) => {
     `;
 
     // Query 2: Get detailed export data with all 19 columns
-    // Using available tables: s_product_header, s_product_header_location, s_display_category, s_product
+    // Matches sample file "10_12_2026_DataExport Tubing.xls"
+    // Data from: s_product_header, s_season_product_price, PricingSeason, s_product, s_display_category
     const productSql = `
       SELECT
         sph.product_header_code AS PHC,
         sph.description AS [PHC Description],
-        ISNULL(sph.display_order, 0) AS [Display Order],
-        ISNULL(sdc.description, 'N/A') AS [Display Category],
-        ISNULL(sp.product_code, '') AS Component,
-        ISNULL(sp.description, '') AS [Component Description],
+        sph.display_order AS [Display Order],
+        sdc.description AS [Display Category],
+        sp.product_code AS Component,
+        sp.description AS [Component Description],
         NULL AS [Effective Date],
         NULL AS [Expiration Date],
-        NULL AS [Master Season],
-        NULL AS [Season Code],
-        NULL AS [Season Description],
-        ISNULL(sphl.location_code, 'NULL') AS [Location Code],
-        ISNULL(sl.description, 'NULL') AS [Location Description],
-        ISNULL(CAST(sphl.base_price AS VARCHAR(20)), '0.00') AS Price,
-        ISNULL(sph.active_ind, 'N') AS [Active Indicator],
-        'Y' AS [Price Allocation Indicator],
-        'Y' AS [Discount Allocation Indicator],
-        'Y' AS [Commission Allocation Indicator],
+        mps.Description AS [Master Season],
+        ps.PricingSeasonCode AS [Season Code],
+        ps.Description AS [Season Description],
+        NULL AS [Location Code],
+        NULL AS [Location Description],
+        ISNULL(CAST(spp.price AS VARCHAR(20)), '0.00') AS Price,
+        sph.active_ind AS [Active Indicator],
+        spp.price_allocation_ind AS [Price Allocation Indicator],
+        spp.discount_allocation_ind AS [Discount Allocation Indicator],
+        spp.commission_allocation_ind AS [Commission Allocation Indicator],
         'S' AS [Pricing Type]
-      FROM s_product_header sph
-      LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
-      LEFT JOIN s_product_header_location sphl ON sph.product_header_code = sphl.product_header_code
-      LEFT JOIN dbo.s_location sl ON sphl.location_code = sl.location_code
-      LEFT JOIN s_product sp ON 1=0
-      WHERE sph.display_category_code IN (${categoryParams})
-      ORDER BY sph.display_order, sph.product_header_code, sphl.location_code;
+      FROM s_display_category sdc
+      INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
+      INNER JOIN dbo.s_season_product_price spp ON sph.product_header_code = spp.product_header_code
+      INNER JOIN s_product sp ON spp.product_code = sp.product_code
+      INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
+      LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
+      WHERE sdc.display_category_code IN (${categoryParams})
+      ORDER BY sdc.display_order, sph.display_order, sp.product_code;
     `;
 
     // Execute queries with parameters
