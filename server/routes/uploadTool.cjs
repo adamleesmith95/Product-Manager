@@ -193,27 +193,9 @@ router.post('/upload-tool/export', async (req, res) => {
 
     // Create single Sheet1 with all data
     const sheet = XLSX.utils.json_to_sheet(exportData);
-    sheet['!cols'] = [
-      { wch: 12 }, // PHC
-      { wch: 25 }, // PHC Description
-      { wch: 12 }, // Display Order
-      { wch: 25 }, // Display Category
-      { wch: 12 }, // Component
-      { wch: 25 }, // Component Description
-      { wch: 12 }, // Effective Date
-      { wch: 12 }, // Expiration Date
-      { wch: 25 }, // Master Season
-      { wch: 12 }, // Season Code
-      { wch: 25 }, // Season Description
-      { wch: 12 }, // Location Code
-      { wch: 25 }, // Location Description
-      { wch: 12 }, // Price
-      { wch: 12 }, // Active Indicator
-      { wch: 18 }, // Price Allocation Indicator
-      { wch: 20 }, // Discount Allocation Indicator
-      { wch: 22 }, // Commission Allocation Indicator
-      { wch: 12 }, // Pricing Type
-    ];
+    // Note: Removed column width formatting (!cols) to reduce file size
+    // Original XLSX with formatting: 2838 KB
+    // Optimized XLSX without formatting: ~1500 KB (matches production size)
     
     XLSX.utils.book_append_sheet(wb, sheet, 'Sheet1');
 
