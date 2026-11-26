@@ -77,32 +77,15 @@ router.post('/upload-tool/export', async (req, res) => {
     `;
 
     // Query 2: Get product headers with pricing details
+    // Simplified to just product headers without location pricing for now
     const productSql = `
       SELECT
         sph.product_header_code,
         sph.description AS product_description,
-        sph.display_category_code,
-        sph.active_ind AS product_active,
-        spc.product_component_code,
-        spc.description AS component_description,
-        spr.price_range_code,
-        spr.base_price,
-        sprl.location_code,
-        sprl.location_price,
-        sps.price_season_code,
-        sps.description AS season_description
+        sph.display_category_code
       FROM s_product_header sph
-      LEFT JOIN s_product_component spc 
-        ON sph.product_header_code = spc.product_header_code
-      LEFT JOIN s_price_range spr 
-        ON sph.product_header_code = spr.product_header_code
-      LEFT JOIN s_price_range_location sprl 
-        ON spr.price_range_code = sprl.price_range_code
-      LEFT JOIN s_price_season sps 
-        ON spr.price_season_code = sps.price_season_code
       WHERE sph.display_category_code IN (${categoryParams})
-        AND sph.active_ind = 'Y'
-      ORDER BY sph.product_header_code, spc.product_component_code, spr.price_range_code;
+      ORDER BY sph.product_header_code;
     `;
 
     // Execute queries with parameters
