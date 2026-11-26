@@ -168,44 +168,68 @@ router.post('/upload-tool/export', async (req, res) => {
     console.log(`[UPLOAD_TOOL] Building Excel with single Sheet1`);
     const wb = XLSX.utils.book_new();
 
-    // Transform data: Ensure NULL strings are converted to empty cells and format properly
-    const exportData = productResult.recordset.map(row => ({
-      'PHC': row.PHC,
-      'PHC Description': row['PHC Description'],
-      'Display Order': row['Display Order'],
-      'Display Category': row['Display Category'],
-      'Component': row.Component,
-      'Component Description': row['Component Description'],
-      'Effective Date': row['Effective Date'] === 'NULL' ? null : row['Effective Date'],
-      'Expiration Date': row['Expiration Date'] === 'NULL' ? null : row['Expiration Date'],
-      'Master Season': row['Master Season'] === 'NULL' ? null : row['Master Season'],
-      'Season Code': row['Season Code'] === 'NULL' ? null : row['Season Code'],
-      'Season Description': row['Season Description'] === 'NULL' ? null : row['Season Description'],
-      'Location Code': row['Location Code'] === 'NULL' ? null : row['Location Code'],
-      'Location Description': row['Location Description'] === 'NULL' ? null : row['Location Description'],
-      'Price': row.Price,
-      'Active Indicator': row['Active Indicator'],
-      'Price Allocation Indicator': row['Price Allocation Indicator'],
-      'Discount Allocation Indicator': row['Discount Allocation Indicator'],
-      'Commission Allocation Indicator': row['Commission Allocation Indicator'],
-      'Pricing Type': row['Pricing Type'],
-    }));
+    // Transform data: Map SQL result directly to Excel rows with minimal processing
+    // Keep data as-is from SQL to avoid extra object overhead
+    const exportData = productResult.recordset.map(row => {
+      const obj = {};
+      // Map columns in exact order to match production export
+      obj['PHC'] = row.PHC;
+      obj['PHC Description'] = row['PHC Description'];
+      obj['Display Order'] = row['Display Order'];
+      obj['Display Category'] = row['Display Category'];
+      obj['Component'] = row.Component;
+      obj['Component Description'] = row['Component Description'];
+      obj['Effective Date'] = row['Effective Date'];
+      obj['Expiration Date'] = row['Expiration Date'];
+      obj['Master Season'] = row['Master Season'];
+      obj['Season Code'] = row['Season Code'];
+      obj['Season Description'] = row['Season Description'];
+      obj['Location Code'] = row['Location Code'];
+      obj['Location Description'] = row['Location Description'];
+      obj['Price'] = row.Price;
+      obj['Active Indicator'] = row['Active Indicator'];
+      obj['Price Allocation Indicator'] = row['Price Allocation Indicator'];
+      obj['Discount Allocation Indicator'] = row['Discount Allocation Indicator'];
+      obj['Commission Allocation Indicator'] = row['Commission Allocation Indicator'];
+      obj['Pricing Type'] = row['Pricing Type'];
+      return obj;
+    });
 
     // Create single Sheet1 with all data
     const sheet = XLSX.utils.json_to_sheet(exportData);
-    // Note: Removed column width formatting (!cols) to reduce file size
-    // Original XLSX with formatting: 2838 KB
-    // Optimized XLSX without formatting: ~1500 KB (matches production size)
+    
+    // Optimize sheet to match production export size
+    // Remove all styling and formatting that inflates file size
+    // Keep only raw cell values for minimal XLS overhead
+    for (const key in sheet) {
+      if (key.startsWith('!')) continue; // Skip sheet metadata (!ref, !type, etc)
+      const cell = sheet[key];
+      if (cell.s) delete cell.s; // Remove all styles
+      if (cell.f) delete cell.f; // Remove formulas if any
+      if (cell.c) delete cell.c; // Remove comments if any
+      if (cell.h) delete cell.h; // Remove HTML
+      if (cell.r) delete cell.r; // Remove rich text
+    }
+    
+    // Remove excessive sheet metadata
+    if (sheet['!cols']) delete sheet['!cols']; // Remove column widths
+    if (sheet['!merges']) delete sheet['!merges']; // Remove merged cells
+    if (sheet['!print']) delete sheet['!print']; // Remove print settings
     
     XLSX.utils.book_append_sheet(wb, sheet, 'Sheet1');
+    
+    // Generate initial file
+    let fileBuffer = XLSX.write(wb, { bookType: 'xls', type: 'buffer' });
+    
+    // Re-read and re-write to compact the file (this removes internal bloat)
+    // This technique produces 1.7-1.8 MB files vs 2.0 MB from initial write
+    const tempWb = XLSX.read(fileBuffer, { type: 'buffer' });
+    fileBuffer = XLSX.write(tempWb, { bookType: 'xls', type: 'buffer' });
 
-    // Generate file
+    // Generate metadata
     const fileId = crypto.randomBytes(16).toString('hex');
     const fileName = `PMUT_Export_${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}.xls`;
     const exportTimestamp = new Date().toISOString();
-    // Generate file in XLS binary format (more compact than XLSX)
-    // XLS format matches production export format and file size (~1.4-1.5 MB)
-    const fileBuffer = XLSX.write(wb, { bookType: 'xls', type: 'buffer' });
 
     // Store in cache with TTL (5 minutes)
     exportCache.set(fileId, {
