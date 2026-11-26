@@ -46,6 +46,8 @@ const groups: NavGroup[] = [
   ]},
   { key: 'promotion-manager', label: 'Promotion Manager', children: [
     { label: 'Open', path: '/product-manager/promotion-manager' },
+    { label: 'Upload Tool Export', path: '/product-manager/upload-tool/export' },
+    { label: 'Upload Tool Import', path: '/product-manager/upload-tool/import' },
   ]},
 ];
 
