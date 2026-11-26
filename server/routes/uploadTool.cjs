@@ -201,9 +201,11 @@ router.post('/upload-tool/export', async (req, res) => {
 
     // Generate file
     const fileId = crypto.randomBytes(16).toString('hex');
-    const fileName = `PMUT_Export_${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}.xlsx`;
+    const fileName = `PMUT_Export_${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}.xls`;
     const exportTimestamp = new Date().toISOString();
-    const fileBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
+    // Generate file in XLS binary format (more compact than XLSX)
+    // XLS format matches production export format and file size (~1.4-1.5 MB)
+    const fileBuffer = XLSX.write(wb, { bookType: 'xls', type: 'buffer' });
 
     // Store in cache with TTL (5 minutes)
     exportCache.set(fileId, {
@@ -268,7 +270,8 @@ router.get('/upload-tool/export/file/:fileId', async (req, res) => {
 
     console.log(`[UPLOAD_TOOL] Downloading export file: ${fileData.fileName}`);
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    // XLS MIME type for binary Excel format
+    res.setHeader('Content-Type', 'application/vnd.ms-excel');
     res.setHeader('Content-Disposition', `attachment; filename="${fileData.fileName}"`);
     res.setHeader('Content-Length', fileData.buffer.length);
 
