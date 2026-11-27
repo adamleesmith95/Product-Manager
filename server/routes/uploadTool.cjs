@@ -208,8 +208,20 @@ router.post('/upload-tool/export', async (req, res) => {
     }
     
     // Add Master Season filter ONLY to season-based query (it doesn't apply to date range pricing)
+    // Use OR logic: if we have category/phc/component filters, add season as another OR condition
+    // If we ONLY have season filter, add it with AND (after the WHERE 1=1)
     if (seasonParams) {
-      seasonBaseWhereClause += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
+      if (categoryParams || phcParams || componentParams) {
+        // We have other filters already in the WHERE clause, so add season as an OR condition
+        // Need to modify the WHERE clause to include season in the OR group
+        seasonBaseWhereClause = seasonBaseWhereClause.replace(
+          ')',
+          ` OR mps.MasterPricingSeasonCode IN (${seasonParams}))`
+        );
+      } else {
+        // No other filters, so season is the only filter - use AND after WHERE 1=1
+        seasonBaseWhereClause += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
+      }
     }
 
     const productSql = `
