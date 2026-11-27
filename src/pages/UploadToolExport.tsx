@@ -3,6 +3,19 @@ import React, { useState } from 'react';
 import UploadExportPanel, { ExportResult } from '../components/UploadExportPanel';
 import ExportPreview from '../components/ExportPreview';
 
+// Extend Window interface for File System Access API
+declare global {
+  interface Window {
+    showSaveFilePicker?: (options?: {
+      suggestedName?: string;
+      types?: Array<{
+        description?: string;
+        accept?: Record<string, string[]>;
+      }>;
+    }) => Promise<any>;
+  }
+}
+
 export default function UploadToolExport() {
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,18 +45,58 @@ export default function UploadToolExport() {
       }
 
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+
+      // Try File System Access API first (shows native Save As dialog)
+      if ('showSaveFilePicker' in window) {
+        try {
+          console.log('[UploadTool] Attempting to open Save As dialog via File System Access API');
+          const fileHandle = await (window as any).showSaveFilePicker({
+            suggestedName: fileName,
+            types: [
+              {
+                description: 'Excel Files',
+                accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] },
+              },
+            ],
+          });
+
+          console.log('[UploadTool] Save As dialog accepted, writing file...');
+          const writable = await fileHandle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          console.log('[UploadTool] File saved successfully via File System Access API');
+        } catch (err: any) {
+          // User cancelled dialog or API threw error
+          if (err.name === 'AbortError') {
+            console.log('[UploadTool] User cancelled Save As dialog');
+            setError('Download cancelled');
+            return;
+          }
+          console.warn('[UploadTool] File System Access API failed, falling back to default download:', err.message);
+          fallbackDownload(blob, fileName);
+        }
+      } else {
+        // Browser doesn't support File System Access API
+        console.log('[UploadTool] File System Access API not available, using fallback download');
+        fallbackDownload(blob, fileName);
+      }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Download failed';
+      console.error('[UploadTool] Download error:', errorMsg);
       setError(errorMsg);
     }
+  };
+
+  const fallbackDownload = (blob: Blob, fileName: string) => {
+    console.log('[UploadTool] Using fallback download mechanism');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
