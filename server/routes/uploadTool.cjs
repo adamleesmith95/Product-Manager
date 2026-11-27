@@ -48,9 +48,15 @@ router.post('/upload-tool/export', async (req, res) => {
     } = req.body;
 
     // Validate input - at least one filter should be provided
-    if (displayCategoryCodes.length === 0) {
+    const hasAnyFilter =
+      displayCategoryCodes.length > 0 ||
+      productHeaderCodes.length > 0 ||
+      productComponentCodes.length > 0 ||
+      masterSeasonCodes.length > 0;
+
+    if (!hasAnyFilter) {
       return res.status(400).json({
-        error: 'Invalid request: displayCategoryCodes must be provided',
+        error: 'Invalid request: at least one filter must be provided',
       });
     }
 
@@ -75,8 +81,15 @@ router.post('/upload-tool/export', async (req, res) => {
 
     const pool = await getPool();
 
-    // Build parameterized query for category codes
-    const categoryParams = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
+    // Build parameterized query for category codes (optional)
+    let categoryParams = '';
+    let categoryFilter = '';
+    if (displayCategoryCodes.length > 0) {
+      categoryParams = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
+      categoryFilter = `WHERE sdc.display_category_code IN (${categoryParams})`;
+    } else {
+      categoryFilter = `WHERE 1=1`; // No category filter
+    }
 
     // Query 1: Get display categories summary
     const categorySql = `
@@ -90,7 +103,7 @@ router.post('/upload-tool/export', async (req, res) => {
       FROM s_display_category sdc
       LEFT JOIN s_display_group sdg ON sdc.display_group_code = sdg.display_group_code
       LEFT JOIN s_product_header sph ON sph.display_category_code = sdc.display_category_code
-      WHERE sdc.display_category_code IN (${categoryParams})
+      ${categoryFilter}
         AND sdc.active_ind = 'Y'
       GROUP BY sdc.display_category_code, sdc.description, sdc.display_order, 
                sdg.display_group_code, sdg.description
@@ -123,6 +136,14 @@ router.post('/upload-tool/export', async (req, res) => {
       whereClauseExtension += `\n        AND sph.active_ind = 'N'`;
     }
     // For 'both', no active_ind filter
+
+    // Build category filter for product query
+    let productCategoryFilter = '';
+    if (displayCategoryCodes.length > 0) {
+      productCategoryFilter = `WHERE sdc.display_category_code IN (${categoryParams})`;
+    } else {
+      productCategoryFilter = `WHERE 1=1`;
+    }
 
     // Query 2: Get detailed export data with all 19 columns
     // UNION of two pricing types:
@@ -158,7 +179,7 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product sp ON spp.product_code = sp.product_code
         INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
         LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}${masterSeasonFilter}
+        ${productCategoryFilter}${whereClauseExtension}${masterSeasonFilter}
         
         UNION ALL
         
@@ -187,7 +208,7 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
         INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
         INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
-        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}
+        ${productCategoryFilter}${whereClauseExtension}
       ) AS combined
       ORDER BY [Display Order], [PHC], Component;
     `;
@@ -210,15 +231,15 @@ router.post('/upload-tool/export', async (req, res) => {
     const categoryResult = await request.query(categorySql);
     const productResult = await request.query(productSql);
 
-    if (!categoryResult.recordset || categoryResult.recordset.length === 0) {
-      console.warn(`[UPLOAD_TOOL] No categories found for export`);
+    if (!productResult.recordset || productResult.recordset.length === 0) {
+      console.warn(`[UPLOAD_TOOL] No product records found for export`);
       return res.status(400).json({
-        error: 'No valid display categories found for export',
+        error: 'No product records found matching the specified filters',
       });
     }
 
     console.log(
-      `[UPLOAD_TOOL] Retrieved ${categoryResult.recordset.length} categories and ${productResult.recordset.length} product records`
+      `[UPLOAD_TOOL] Retrieved ${categoryResult.recordset?.length || 0} categories and ${productResult.recordset.length} product records`
     );
 
     // Build Excel workbook with single Sheet1 containing all 19 columns
