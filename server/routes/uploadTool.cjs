@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool.cjs');
-const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -19,7 +19,8 @@ const exportCache = new Map();
  * {
  *   displayCategoryCodes: ["string"],
  *   exportFormat: "xlsx",
- *   includeInactive: false
+ *   includeInactive: false,
+ *   customFileName: "optional_filename" (without .xlsx extension)
  * }
  *
  * Response:
@@ -35,7 +36,7 @@ const exportCache = new Map();
  */
 router.post('/upload-tool/export', async (req, res) => {
   try {
-    const { displayCategoryCodes = [], exportFormat = 'xlsx', includeInactive = false } = req.body;
+    const { displayCategoryCodes = [], exportFormat = 'xlsx', includeInactive = false, customFileName = null } = req.body;
 
     // Validate input
     if (!Array.isArray(displayCategoryCodes) || displayCategoryCodes.length === 0) {
@@ -167,7 +168,28 @@ router.post('/upload-tool/export', async (req, res) => {
     // Build Excel workbook with single Sheet1 containing all 19 columns
     console.log(`[UPLOAD_TOOL] Building Excel with single Sheet1`);
 
-    // Transform data: Map SQL result directly to Excel rows
+    // Create workbook using ExcelJS (proper XLSX support with native date handling)
+    console.log(`[UPLOAD_TOOL] Building Excel workbook with ExcelJS`);
+    
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Sheet1');
+
+    const headers = [
+      'PHC', 'PHC Description', 'Display Order', 'Display Category',
+      'Component', 'Component Description', 'Effective Date', 'Expiration Date',
+      'Master Season', 'Season Code', 'Season Description', 'Location Code',
+      'Location Description', 'Price', 'Active Indicator', 'Price Allocation Indicator',
+      'Discount Allocation Indicator', 'Commission Allocation Indicator', 'Pricing Type'
+    ];
+
+    // Add header row with MS Sans Serif 10pt normal (not bold)
+    const headerRow = worksheet.addRow(headers);
+    headerRow.eachCell((cell) => {
+      cell.font = { name: 'MS Sans Serif', size: 10 };
+      cell.alignment = { horizontal: 'left', vertical: 'center', wrapText: false };
+    });
+
+    // Add data rows with proper date formatting and MS Sans Serif 10pt normal
     const exportData = productResult.recordset.map(row => ({
       'PHC': row.PHC,
       'PHC Description': row['PHC Description'],
@@ -190,48 +212,92 @@ router.post('/upload-tool/export', async (req, res) => {
       'Pricing Type': row['Pricing Type'],
     }));
 
-    // Create workbook using XLSX library with true XLS/BIFF8 format
-    // This produces the actual binary format that matches .xls extension
-    const headers = [
-      'PHC', 'PHC Description', 'Display Order', 'Display Category',
-      'Component', 'Component Description', 'Effective Date', 'Expiration Date',
-      'Master Season', 'Season Code', 'Season Description', 'Location Code',
-      'Location Description', 'Price', 'Active Indicator', 'Price Allocation Indicator',
-      'Discount Allocation Indicator', 'Commission Allocation Indicator', 'Pricing Type'
-    ];
+    exportData.forEach((rowData, idx) => {
+      if (idx === 0) {
+        console.log(`[UPLOAD_TOOL] First data row dates - Effective: ${rowData['Effective Date']}, Expiration: ${rowData['Expiration Date']}`);
+      }
 
-    // Build worksheet data: headers + rows
-    const wsData = [headers, ...exportData.map(row => 
-      headers.map(h => {
-        const val = row[h];
-        // Convert dates to Excel serial numbers for proper formatting
-        if ((h === 'Effective Date' || h === 'Expiration Date') && val instanceof Date) {
-          // Excel serial date: days since 1900-01-01
-          const epoch = new Date(1900, 0, 1);
-          const diff = val - epoch;
-          return Math.floor(diff / 86400000) + 2; // +2 for Excel's date system quirk
+      const rowValues = headers.map((h, colIdx) => {
+        let val = rowData[h];
+
+        // Format date columns (indices 6 and 7: Effective Date, Expiration Date)
+        if ((colIdx === 6 || colIdx === 7) && val) {
+          let dateObj;
+
+          if (typeof val === 'string') {
+            // Parse SQL Server DATE format (YYYY-MM-DD)
+            const dateParts = val.match(/(\d{4})-(\d{2})-(\d{2})/);
+            if (dateParts) {
+              const [, year, month, day] = dateParts;
+              dateObj = new Date(Date.UTC(parseInt(year), parseInt(month) - 1, parseInt(day)));
+            } else {
+              return '';
+            }
+          } else if (val instanceof Date) {
+            // SQL Server driver converted DATE to local timezone Date object
+            const year = val.getFullYear();
+            const month = val.getMonth() + 1;
+            const day = val.getDate();
+            dateObj = new Date(Date.UTC(year, month - 1, day));
+          } else {
+            return '';
+          }
+
+          return dateObj;
         }
+
         return val === null ? '' : val;
-      })
-    )];
+      });
 
-    // Create workbook
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, ws, 'Sheet1');
+      const dataRow = worksheet.addRow(rowValues);
 
-    // Write to buffer in BIFF8 format (true XLS binary format)
-    const fileBuffer = XLSX.write(workbook, { bookType: 'biff8', type: 'buffer' });
+      // Apply styling to data row - MS Sans Serif 10pt normal
+      dataRow.eachCell((cell, colNumber) => {
+        cell.font = { name: 'MS Sans Serif', size: 10 };
+        cell.alignment = { horizontal: 'left', vertical: 'center', wrapText: false };
 
-    // Generate metadata with production naming convention: MM_DD_YYYY_DataExport.xls
+        // Format date columns with mm/dd/yyyy format
+        if (colNumber === 7 || colNumber === 8) {
+          cell.numFmt = 'mm/dd/yyyy';
+        }
+      });
+    });
+
+    // Set column widths
+    const colWidths = [15, 25, 12, 20, 12, 25, 15, 15, 15, 12, 20, 12, 25, 12, 8, 8, 8, 8, 8];
+    worksheet.columns = colWidths.map(w => ({ width: w }));
+
+    // Generate metadata with production naming convention: MM_DD_YYYY_DataExport.xlsx
+    // Or use custom filename if provided
     const now = new Date();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     const year = now.getFullYear();
     const fileId = crypto.randomBytes(16).toString('hex');
-    const fileName = `${month}_${day}_${year}_DataExport.xls`;
+    
+    // Use custom filename if provided, otherwise use default format
+    let fileName;
+    if (customFileName && typeof customFileName === 'string' && customFileName.trim()) {
+      // Sanitize custom filename: remove path separators and .xlsx if already included
+      const sanitized = customFileName.trim().replace(/[/\\]/g, '_').replace(/\.xlsx$/i, '');
+      fileName = `${sanitized}.xlsx`;
+    } else {
+      fileName = `${month}_${day}_${year}_DataExport.xlsx`;
+    }
+    
     const exportTimestamp = new Date().toISOString();
 
+    // Write workbook to buffer
+    let fileBuffer;
+    try {
+      fileBuffer = await workbook.xlsx.writeBuffer();
+    } catch (err) {
+      console.error(`[UPLOAD_TOOL] Error writing workbook to buffer: ${err.message}`);
+      return res.status(500).json({
+        error: 'Failed to generate Excel file',
+        details: err.message,
+      });
+    }
 
     // Store in cache with TTL (5 minutes)
     exportCache.set(fileId, {

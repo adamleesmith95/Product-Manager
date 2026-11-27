@@ -173,6 +173,7 @@ export default function UploadExportPanel({
             }
             idPrefix="cat"
             ariaLabel="Display Categories"
+            scrollBlock="nearest"
             className="flex-1 min-h-0 overflow-y-auto border border-neutral-200 rounded bg-neutral-50 p-2"
           />
         )}
