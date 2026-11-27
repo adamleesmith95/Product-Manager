@@ -73,7 +73,7 @@ router.post('/upload-tool/export', async (req, res) => {
     }
 
     console.log(`[UPLOAD_TOOL] Starting export with filters:
-      - Display Categories: ${displayCategoryCodes.join(', ')}
+      - Display Categories: ${displayCategoryCodes.join(', ') || 'none'}
       - PHC Codes: ${productHeaderCodes.length > 0 ? productHeaderCodes.join(', ') : 'none'}
       - Component Codes: ${productComponentCodes.length > 0 ? productComponentCodes.join(', ') : 'none'}
       - Master Seasons: ${masterSeasonCodes.length > 0 ? masterSeasonCodes.join(', ') : 'none'}
@@ -81,75 +81,137 @@ router.post('/upload-tool/export', async (req, res) => {
 
     const pool = await getPool();
 
-    // Build parameterized query for category codes (optional)
+    // Build parameterized query filters - all will be used with OR logic
     let categoryParams = '';
-    let categoryFilter = '';
+    let phcParams = '';
+    let componentParams = '';
+    let seasonParams = '';
+
     if (displayCategoryCodes.length > 0) {
       categoryParams = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
-      categoryFilter = `WHERE sdc.display_category_code IN (${categoryParams})`;
-    } else {
-      categoryFilter = `WHERE 1=1`; // No category filter
     }
-
-    // Query 1: Get display categories summary
-    const categorySql = `
-      SELECT
-        sdc.display_category_code,
-        sdc.description AS category_description,
-        sdc.display_order,
-        sdg.display_group_code,
-        sdg.description AS group_description,
-        COUNT(DISTINCT sph.product_header_code) AS product_count
-      FROM s_display_category sdc
-      LEFT JOIN s_display_group sdg ON sdc.display_group_code = sdg.display_group_code
-      LEFT JOIN s_product_header sph ON sph.display_category_code = sdc.display_category_code
-      ${categoryFilter}
-        AND sdc.active_ind = 'Y'
-      GROUP BY sdc.display_category_code, sdc.description, sdc.display_order, 
-               sdg.display_group_code, sdg.description
-      ORDER BY sdc.display_order, sdc.description;
-    `;
-
-    // Build filter conditions dynamically
-    let whereClauseExtension = '';
-    let masterSeasonFilter = ''; // This will be applied only to the first query
     
     if (productHeaderCodes.length > 0) {
-      const phcParams = productHeaderCodes.map((_, idx) => `@phc${idx}`).join(', ');
-      whereClauseExtension += `\n        AND sph.product_header_code IN (${phcParams})`;
+      phcParams = productHeaderCodes.map((_, idx) => `@phc${idx}`).join(', ');
     }
     
     if (productComponentCodes.length > 0) {
-      const compParams = productComponentCodes.map((_, idx) => `@comp${idx}`).join(', ');
-      whereClauseExtension += `\n        AND sp.product_code IN (${compParams})`;
+      componentParams = productComponentCodes.map((_, idx) => `@comp${idx}`).join(', ');
     }
     
     if (masterSeasonCodes.length > 0) {
-      const seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
-      masterSeasonFilter = `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
+      seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
     }
-    
+
+    // Build the WHERE clause with OR logic
+    // If a filter is provided, include results matching that filter
+    // If multiple filters are provided, OR them together
+    let categoryFilterClause = '';
+    let phcFilterClause = '';
+    let componentFilterClause = '';
+    let seasonFilterClause = '';
+
+    if (displayCategoryCodes.length > 0) {
+      categoryFilterClause = `sdc.display_category_code IN (${categoryParams})`;
+    }
+
+    if (productHeaderCodes.length > 0) {
+      phcFilterClause = `sph.product_header_code IN (${phcParams})`;
+    }
+
+    if (productComponentCodes.length > 0) {
+      componentFilterClause = `sp.product_code IN (${componentParams})`;
+    }
+
+    if (masterSeasonCodes.length > 0) {
+      seasonFilterClause = `mps.MasterPricingSeasonCode IN (${seasonParams})`;
+    }
+
     // Add active state filter
+    let activeStateClause = '';
     if (activeState === 'active') {
-      whereClauseExtension += `\n        AND sph.active_ind = 'Y'`;
+      activeStateClause = '\n        AND sph.active_ind = \'Y\'';
     } else if (activeState === 'inactive') {
-      whereClauseExtension += `\n        AND sph.active_ind = 'N'`;
+      activeStateClause = '\n        AND sph.active_ind = \'N\'';
     }
     // For 'both', no active_ind filter
 
-    // Build category filter for product query
-    let productCategoryFilter = '';
+    // Query 1: Get display categories summary (only for selected categories)
+    let categorySql = '';
     if (displayCategoryCodes.length > 0) {
-      productCategoryFilter = `WHERE sdc.display_category_code IN (${categoryParams})`;
+      const categoryParams2 = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
+      categorySql = `
+        SELECT
+          sdc.display_category_code,
+          sdc.description AS category_description,
+          sdc.display_order,
+          sdg.display_group_code,
+          sdg.description AS group_description,
+          COUNT(DISTINCT sph.product_header_code) AS product_count
+        FROM s_display_category sdc
+        LEFT JOIN s_display_group sdg ON sdc.display_group_code = sdg.display_group_code
+        LEFT JOIN s_product_header sph ON sph.display_category_code = sdc.display_category_code
+        WHERE sdc.display_category_code IN (${categoryParams2})
+          AND sdc.active_ind = 'Y'
+        GROUP BY sdc.display_category_code, sdc.description, sdc.display_order, 
+                 sdg.display_group_code, sdg.description
+        ORDER BY sdc.display_order, sdc.description;
+      `;
     } else {
-      productCategoryFilter = `WHERE 1=1`;
+      // If no categories specified, return empty set for category summary
+      categorySql = `SELECT TOP 0 
+        display_category_code = NULL,
+        category_description = NULL,
+        display_order = NULL,
+        display_group_code = NULL,
+        description = NULL,
+        product_count = NULL;`;
     }
 
     // Query 2: Get detailed export data with all 19 columns
-    // UNION of two pricing types:
-    // 1. Season-based pricing from s_season_product_price
-    // 2. Date range pricing from s_date_range_product_price
-    // This matches the production export format
+    // UNION of two pricing types with OR-based filtering
+    // Build the WHERE clause dynamically, referencing the actual columns
+    let seasonBaseWhereClause = '';
+    let dateRangeWhereClause = '';
+    
+    if (categoryParams || phcParams || componentParams) {
+      seasonBaseWhereClause = `WHERE (`;
+      let conditions = [];
+      if (categoryParams) {
+        conditions.push(`sph.display_category_code IN (${categoryParams})`);
+      }
+      if (phcParams) {
+        conditions.push(`sph.product_header_code IN (${phcParams})`);
+      }
+      if (componentParams) {
+        conditions.push(`sp.product_code IN (${componentParams})`);
+      }
+      seasonBaseWhereClause += conditions.join(' OR ');
+      seasonBaseWhereClause += `)${activeStateClause}`;
+      
+      dateRangeWhereClause = `WHERE (`;
+      conditions = [];
+      if (categoryParams) {
+        conditions.push(`sph.display_category_code IN (${categoryParams})`);
+      }
+      if (phcParams) {
+        conditions.push(`sph.product_header_code IN (${phcParams})`);
+      }
+      if (componentParams) {
+        conditions.push(`sp.product_code IN (${componentParams})`);
+      }
+      dateRangeWhereClause += conditions.join(' OR ');
+      dateRangeWhereClause += `)${activeStateClause}`;
+    } else {
+      seasonBaseWhereClause = `WHERE 1=1${activeStateClause}`;
+      dateRangeWhereClause = `WHERE 1=1${activeStateClause}`;
+    }
+    
+    // Add Master Season filter ONLY to season-based query (it doesn't apply to date range pricing)
+    if (seasonParams) {
+      seasonBaseWhereClause += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
+    }
+
     const productSql = `
       SELECT * FROM (
         -- Season-based pricing
@@ -173,13 +235,13 @@ router.post('/upload-tool/export', async (req, res) => {
           spp.discount_allocation_ind AS [Discount Allocation Indicator],
           spp.commission_allocation_ind AS [Commission Allocation Indicator],
           'S' AS [Pricing Type]
-        FROM s_display_category sdc
-        INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
-        INNER JOIN dbo.s_season_product_price spp ON sph.product_header_code = spp.product_header_code
+        FROM dbo.s_season_product_price spp
+        INNER JOIN s_product_header sph ON spp.product_header_code = sph.product_header_code
         INNER JOIN s_product sp ON spp.product_code = sp.product_code
         INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
         LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        ${productCategoryFilter}${whereClauseExtension}${masterSeasonFilter}
+        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
+        ${seasonBaseWhereClause}
         
         UNION ALL
         
@@ -204,11 +266,11 @@ router.post('/upload-tool/export', async (req, res) => {
           sdrpp.discount_allocation_ind AS [Discount Allocation Indicator],
           sdrpp.commission_allocation_ind AS [Commission Allocation Indicator],
           'D' AS [Pricing Type]
-        FROM s_display_category sdc
-        INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
-        INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
+        FROM dbo.s_date_range_product_price sdrpp
+        INNER JOIN s_product_header sph ON sdrpp.product_header_code = sph.product_header_code
         INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
-        ${productCategoryFilter}${whereClauseExtension}
+        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
+        ${dateRangeWhereClause}
       ) AS combined
       ORDER BY [Display Order], [PHC], Component;
     `;

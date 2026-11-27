@@ -30,18 +30,20 @@ export default function DualListSelector({
 }: DualListSelectorProps) {
   const [lastSelectedAvailableIndex, setLastSelectedAvailableIndex] = useState<number | null>(null);
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
+  const [focusedAvailableIndex, setFocusedAvailableIndex] = useState<number | null>(null);
+  const [focusedSelectedIndex, setFocusedSelectedIndex] = useState<number | null>(null);
 
   const handleAvailableItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
     e.preventDefault();
 
-    // Single click (no modifiers)
+    // Single click (no modifiers): just focus the item, don't add it
     if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      onAdd(item);
+      setFocusedAvailableIndex(index);
       setLastSelectedAvailableIndex(index);
       return;
     }
 
-    // Ctrl/Cmd + Click: Toggle individual
+    // Ctrl/Cmd + Click: Add or remove from selection
     if (e.ctrlKey || e.metaKey) {
       const isSelected = selectedItems.some((s) => s.id === item.id);
       if (isSelected) {
@@ -49,6 +51,7 @@ export default function DualListSelector({
       } else {
         onAdd(item);
       }
+      setFocusedAvailableIndex(index);
       setLastSelectedAvailableIndex(index);
       return;
     }
@@ -67,6 +70,7 @@ export default function DualListSelector({
           }
         }
       }
+      setFocusedAvailableIndex(index);
       setLastSelectedAvailableIndex(index);
     }
   };
@@ -74,16 +78,17 @@ export default function DualListSelector({
   const handleSelectedItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
     e.preventDefault();
 
-    // Single click (no modifiers)
+    // Single click (no modifiers): just focus the item, don't remove it
     if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      onRemove(item);
+      setFocusedSelectedIndex(index);
       setLastSelectedIndex(index);
       return;
     }
 
-    // Ctrl/Cmd + Click: Toggle individual
+    // Ctrl/Cmd + Click: Remove from selection
     if (e.ctrlKey || e.metaKey) {
       onRemove(item);
+      setFocusedSelectedIndex(index);
       setLastSelectedIndex(index);
       return;
     }
@@ -98,6 +103,7 @@ export default function DualListSelector({
           onRemove(selectedItems[i]);
         }
       }
+      setFocusedSelectedIndex(index);
       setLastSelectedIndex(index);
     }
   };
@@ -131,7 +137,11 @@ export default function DualListSelector({
                     key={item.id}
                     onClick={(e) => handleAvailableItemClick(item, index, e)}
                     disabled={loading}
-                    className="w-full text-left text-xs p-2 rounded bg-white hover:bg-blue-50 disabled:opacity-50 border border-transparent hover:border-blue-300 transition-colors"
+                    className={`w-full text-left text-xs p-2 rounded bg-white disabled:opacity-50 transition-colors ${
+                      focusedAvailableIndex === index
+                        ? 'border-2 border-blue-400 bg-blue-50'
+                        : 'border border-transparent hover:border-blue-300 hover:bg-blue-50'
+                    }`}
                   >
                     <div className="font-medium text-blue-600">{item.id}</div>
                     <div className="text-neutral-600 truncate">{item.description}</div>
@@ -186,7 +196,11 @@ export default function DualListSelector({
                     key={item.id}
                     onClick={(e) => handleSelectedItemClick(item, index, e)}
                     disabled={loading}
-                    className="w-full text-left text-xs p-2 rounded bg-blue-100 hover:bg-blue-200 disabled:opacity-50 border border-blue-300 transition-colors"
+                    className={`w-full text-left text-xs p-2 rounded disabled:opacity-50 transition-colors ${
+                      focusedSelectedIndex === index
+                        ? 'border-2 border-blue-500 bg-blue-200'
+                        : 'bg-blue-100 hover:bg-blue-150 border border-blue-300 hover:border-blue-400'
+                    }`}
                   >
                     <div className="font-medium text-blue-700">{item.id}</div>
                     <div className="text-blue-600 truncate">{item.description}</div>
