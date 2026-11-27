@@ -171,58 +171,55 @@ router.post('/upload-tool/export', async (req, res) => {
     // Query 2: Get detailed export data with all 19 columns
     // UNION of two pricing types with OR-based filtering
     // Build the WHERE clause dynamically, referencing the actual columns
+    
+    // Build filter conditions array
+    let filterConditions = [];
+    if (categoryParams) {
+      filterConditions.push(`sph.display_category_code IN (${categoryParams})`);
+    }
+    if (phcParams) {
+      filterConditions.push(`sph.product_header_code IN (${phcParams})`);
+    }
+    if (componentParams) {
+      filterConditions.push(`sp.product_code IN (${componentParams})`);
+    }
+    if (seasonParams) {
+      filterConditions.push(`mps.MasterPricingSeasonCode IN (${seasonParams})`);
+    }
+    
+    // Build WHERE clause with OR logic for all filters, then AND for active state
     let seasonBaseWhereClause = '';
     let dateRangeWhereClause = '';
     
-    if (categoryParams || phcParams || componentParams) {
-      seasonBaseWhereClause = `WHERE (`;
-      let conditions = [];
-      if (categoryParams) {
-        conditions.push(`sph.display_category_code IN (${categoryParams})`);
-      }
-      if (phcParams) {
-        conditions.push(`sph.product_header_code IN (${phcParams})`);
-      }
-      if (componentParams) {
-        conditions.push(`sp.product_code IN (${componentParams})`);
-      }
-      seasonBaseWhereClause += conditions.join(' OR ');
-      seasonBaseWhereClause += `)${activeStateClause}`;
+    if (filterConditions.length > 0) {
+      const orConditions = filterConditions.join(' OR ');
+      seasonBaseWhereClause = `WHERE (${orConditions})${activeStateClause}`;
       
-      dateRangeWhereClause = `WHERE (`;
-      conditions = [];
+      // For date range, exclude the season condition since it doesn't apply
+      let dateRangeConditions = [];
       if (categoryParams) {
-        conditions.push(`sph.display_category_code IN (${categoryParams})`);
+        dateRangeConditions.push(`sph.display_category_code IN (${categoryParams})`);
       }
       if (phcParams) {
-        conditions.push(`sph.product_header_code IN (${phcParams})`);
+        dateRangeConditions.push(`sph.product_header_code IN (${phcParams})`);
       }
       if (componentParams) {
-        conditions.push(`sp.product_code IN (${componentParams})`);
+        dateRangeConditions.push(`sp.product_code IN (${componentParams})`);
       }
-      dateRangeWhereClause += conditions.join(' OR ');
-      dateRangeWhereClause += `)${activeStateClause}`;
+      
+      if (dateRangeConditions.length > 0) {
+        const orConditions2 = dateRangeConditions.join(' OR ');
+        dateRangeWhereClause = `WHERE (${orConditions2})${activeStateClause}`;
+      } else {
+        dateRangeWhereClause = `WHERE 1=1${activeStateClause}`;
+      }
     } else {
       seasonBaseWhereClause = `WHERE 1=1${activeStateClause}`;
       dateRangeWhereClause = `WHERE 1=1${activeStateClause}`;
     }
-    
-    // Add Master Season filter ONLY to season-based query (it doesn't apply to date range pricing)
-    // Use OR logic: if we have category/phc/component filters, add season as another OR condition
-    // If we ONLY have season filter, add it with AND (after the WHERE 1=1)
-    if (seasonParams) {
-      if (categoryParams || phcParams || componentParams) {
-        // We have other filters already in the WHERE clause, so add season as an OR condition
-        // Need to modify the WHERE clause to include season in the OR group
-        seasonBaseWhereClause = seasonBaseWhereClause.replace(
-          ')',
-          ` OR mps.MasterPricingSeasonCode IN (${seasonParams}))`
-        );
-      } else {
-        // No other filters, so season is the only filter - use AND after WHERE 1=1
-        seasonBaseWhereClause += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
-      }
-    }
+
+    console.log(`[UPLOAD_TOOL] seasonBaseWhereClause: ${seasonBaseWhereClause}`);
+    console.log(`[UPLOAD_TOOL] dateRangeWhereClause: ${dateRangeWhereClause}`);
 
     const productSql = `
       SELECT * FROM (
@@ -302,8 +299,12 @@ router.post('/upload-tool/export', async (req, res) => {
       request.input(`season${idx}`, code);
     });
 
+    console.log(`[UPLOAD_TOOL] Executing productSql:\n${productSql}`);
+    
     const categoryResult = await request.query(categorySql);
     const productResult = await request.query(productSql);
+
+    console.log(`[UPLOAD_TOOL] productResult.recordset length: ${productResult.recordset?.length || 0}`);
 
     if (!productResult.recordset || productResult.recordset.length === 0) {
       console.warn(`[UPLOAD_TOOL] No product records found for export`);
