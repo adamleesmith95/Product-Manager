@@ -164,17 +164,12 @@ export default function SearchCriteriaPanel({
 
   return (
     <div className="bg-white rounded border border-neutral-200 p-6 flex flex-col h-full min-h-0">
-      {/* Header with Title and Active State Filter */}
-      <div className="shrink-0 mb-6 flex items-start justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-blue-900 mb-2">Search Criteria</h2>
-          <p className="text-sm text-neutral-600">
-            Specify filters to narrow down the export. All filters are optional.
-          </p>
-        </div>
-        <div className="ml-4">
-          <ActiveStateFilter value={activeState} onChange={setActiveState} compact={true} />
-        </div>
+      {/* Header with Title */}
+      <div className="shrink-0 mb-6">
+        <h2 className="text-lg font-semibold text-blue-900 mb-2">Search Criteria</h2>
+        <p className="text-sm text-neutral-600">
+          Specify filters to narrow down the export. All filters are optional.
+        </p>
       </div>
 
       {fetchError && (
@@ -183,20 +178,28 @@ export default function SearchCriteriaPanel({
         </div>
       )}
 
-      {/* Text Input Filters Row */}
-      <div className="shrink-0 grid grid-cols-2 gap-6 mb-6">
-        {/* PHC Input */}
-        <div className="flex flex-col min-h-0">
-          <PHCInput value={phcInput} onChange={setPhcInput} onParsedChange={setParsedPhcCodes} />
-        </div>
+      {/* Active State Filter - left-aligned above Product/Component Codes */}
+      <div className="shrink-0 mb-4">
+        <ActiveStateFilter value={activeState} onChange={setActiveState} compact={false} />
+      </div>
 
-        {/* Component Code Input */}
-        <div className="flex flex-col min-h-0">
-          <ProductCodeInput
-            value={componentInput}
-            onChange={setComponentInput}
-            onParsedChange={setParsedComponentCodes}
-          />
+      {/* Text Input Filters Row with Information */}
+      <div className="shrink-0 mb-6">
+        <div className="text-sm font-medium text-neutral-700 mb-3">Product/Component Codes</div>
+        <div className="grid grid-cols-2 gap-6">
+          {/* PHC Input */}
+          <div className="flex flex-col min-h-0">
+            <PHCInput value={phcInput} onChange={setPhcInput} onParsedChange={setParsedPhcCodes} />
+          </div>
+
+          {/* Component Code Input */}
+          <div className="flex flex-col min-h-0">
+            <ProductCodeInput
+              value={componentInput}
+              onChange={setComponentInput}
+              onParsedChange={setParsedComponentCodes}
+            />
+          </div>
         </div>
       </div>
 

@@ -112,7 +112,7 @@ router.post('/upload-tool/export', async (req, res) => {
     
     if (masterSeasonCodes.length > 0) {
       const seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
-      whereClauseExtension += `\n        AND ps.MasterPricingSeasonCode IN (${seasonParams})`;
+      whereClauseExtension += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
     }
     
     // Add active state filter
