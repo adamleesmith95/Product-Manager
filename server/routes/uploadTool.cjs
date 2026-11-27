@@ -99,6 +99,7 @@ router.post('/upload-tool/export', async (req, res) => {
 
     // Build filter conditions dynamically
     let whereClauseExtension = '';
+    let masterSeasonFilter = ''; // This will be applied only to the first query
     
     if (productHeaderCodes.length > 0) {
       const phcParams = productHeaderCodes.map((_, idx) => `@phc${idx}`).join(', ');
@@ -112,7 +113,7 @@ router.post('/upload-tool/export', async (req, res) => {
     
     if (masterSeasonCodes.length > 0) {
       const seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
-      whereClauseExtension += `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
+      masterSeasonFilter = `\n        AND mps.MasterPricingSeasonCode IN (${seasonParams})`;
     }
     
     // Add active state filter
@@ -157,7 +158,7 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product sp ON spp.product_code = sp.product_code
         INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
         LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}
+        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}${masterSeasonFilter}
         
         UNION ALL
         
