@@ -16,6 +16,8 @@ type ExportPanelProps = {
   onExportStart: () => void;
   onExportComplete: (result: ExportResult) => void;
   onExportError: (error: string) => void;
+  onDownload: (fileId: string, fileName: string) => void;
+  isLoading: boolean;
 };
 
 export type ExportResult = {
@@ -33,10 +35,11 @@ export default function UploadExportPanel({
   onExportStart,
   onExportComplete,
   onExportError,
+  onDownload,
+  isLoading,
 }: ExportPanelProps) {
   const [categories, setCategories] = useState<DisplayCategory[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Fetch available display categories on mount
@@ -74,13 +77,12 @@ export default function UploadExportPanel({
     }
   };
 
-  const handleGenerateExport = async () => {
+  const handleFinish = async () => {
     if (selectedCategories.length === 0) {
       onExportError('Please select at least one display category');
       return;
     }
 
-    setLoading(true);
     onExportStart();
 
     try {
@@ -101,11 +103,12 @@ export default function UploadExportPanel({
 
       const result: ExportResult = await res.json();
       onExportComplete(result);
+      
+      // Immediately trigger download with Save As dialog
+      onDownload(result.fileId, result.fileName);
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Export generation failed';
       onExportError(errorMsg);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -190,11 +193,11 @@ export default function UploadExportPanel({
       {/* Action Buttons — stays fixed at bottom */}
       <div className="shrink-0 flex gap-3 pt-4 border-t">
         <Button
-          onClick={handleGenerateExport}
-          disabled={loading || selectedCategories.length === 0}
+          onClick={handleFinish}
+          disabled={isLoading || selectedCategories.length === 0}
           className="flex-1"
         >
-          {loading ? 'Generating Export...' : 'Generate Export'}
+          {isLoading ? 'Finishing...' : 'Finish'}
         </Button>
       </div>
     </div>

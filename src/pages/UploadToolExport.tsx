@@ -1,7 +1,6 @@
 // src/pages/UploadToolExport.tsx
 import React, { useState } from 'react';
-import UploadExportPanel, { ExportResult } from '../components/UploadExportPanel';
-import ExportPreview from '../components/ExportPreview';
+import UploadExportPanel from '../components/UploadExportPanel';
 
 // Extend Window interface for File System Access API
 declare global {
@@ -17,7 +16,6 @@ declare global {
 }
 
 export default function UploadToolExport() {
-  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,8 +24,7 @@ export default function UploadToolExport() {
     setError(null);
   };
 
-  const handleExportComplete = (result: ExportResult) => {
-    setExportResult(result);
+  const handleExportComplete = () => {
     setIsLoading(false);
   };
 
@@ -66,7 +63,6 @@ export default function UploadToolExport() {
           await writable.close();
           console.log('[UploadTool] File saved successfully via File System Access API');
         } catch (err: any) {
-          // User cancelled dialog or API threw error
           if (err.name === 'AbortError') {
             console.log('[UploadTool] User cancelled Save As dialog');
             setError('Download cancelled');
@@ -76,7 +72,6 @@ export default function UploadToolExport() {
           fallbackDownload(blob, fileName);
         }
       } else {
-        // Browser doesn't support File System Access API
         console.log('[UploadTool] File System Access API not available, using fallback download');
         fallbackDownload(blob, fileName);
       }
@@ -126,25 +121,15 @@ export default function UploadToolExport() {
         </div>
       )}
 
-      {/* Main Content Grid — expands to fill remaining space */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
-        {/* Export Configuration Panel */}
-        <div className="min-h-0">
-          <UploadExportPanel
-            onExportStart={handleExportStart}
-            onExportComplete={handleExportComplete}
-            onExportError={handleExportError}
-          />
-        </div>
-
-        {/* Export Preview Panel */}
-        <div className="min-h-0">
-          <ExportPreview
-            result={exportResult}
-            onDownload={handleDownload}
-            isLoading={isLoading}
-          />
-        </div>
+      {/* Main Content — Single Panel */}
+      <div className="flex-1 min-h-0">
+        <UploadExportPanel
+          onExportStart={handleExportStart}
+          onExportComplete={handleExportComplete}
+          onExportError={handleExportError}
+          onDownload={handleDownload}
+          isLoading={isLoading}
+        />
       </div>
 
       {/* Footer Info */}
