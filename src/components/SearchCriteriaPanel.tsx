@@ -116,9 +116,17 @@ export default function SearchCriteriaPanel({
     setSelectedCategories([]);
   };
 
+  // Check if ANY filter has content
+  const hasAnyFilter =
+    parsedPhcCodes.length > 0 ||
+    parsedComponentCodes.length > 0 ||
+    selectedSeasons.length > 0 ||
+    selectedCategories.length > 0 ||
+    activeState !== 'active';
+
   const handleFinish = async () => {
-    if (selectedCategories.length === 0) {
-      onExportError('Please select at least one display category');
+    if (!hasAnyFilter) {
+      onExportError('Please specify at least one filter');
       return;
     }
 
@@ -156,13 +164,17 @@ export default function SearchCriteriaPanel({
 
   return (
     <div className="bg-white rounded border border-neutral-200 p-6 flex flex-col h-full min-h-0">
-      {/* Title and Description — stays fixed at top */}
-      <div className="shrink-0 mb-6">
-        <h2 className="text-lg font-semibold text-blue-900 mb-2">Search Criteria</h2>
-        <p className="text-sm text-neutral-600">
-          Specify filters to narrow down the export. Display Categories are required; all other filters are
-          optional.
-        </p>
+      {/* Header with Title and Active State Filter */}
+      <div className="shrink-0 mb-6 flex items-start justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-blue-900 mb-2">Search Criteria</h2>
+          <p className="text-sm text-neutral-600">
+            Specify filters to narrow down the export. All filters are optional.
+          </p>
+        </div>
+        <div className="ml-4">
+          <ActiveStateFilter value={activeState} onChange={setActiveState} compact={true} />
+        </div>
       </div>
 
       {fetchError && (
@@ -171,14 +183,14 @@ export default function SearchCriteriaPanel({
         </div>
       )}
 
-      {/* 6-Quadrant Grid — expands and scrolls internally */}
-      <div className="flex-1 min-h-0 grid grid-cols-2 gap-6 mb-6 overflow-y-auto pr-2">
-        {/* Row 1: PHC Input */}
+      {/* Text Input Filters Row */}
+      <div className="shrink-0 grid grid-cols-2 gap-6 mb-6">
+        {/* PHC Input */}
         <div className="flex flex-col min-h-0">
           <PHCInput value={phcInput} onChange={setPhcInput} onParsedChange={setParsedPhcCodes} />
         </div>
 
-        {/* Row 1: Component Code Input */}
+        {/* Component Code Input */}
         <div className="flex flex-col min-h-0">
           <ProductCodeInput
             value={componentInput}
@@ -186,16 +198,11 @@ export default function SearchCriteriaPanel({
             onParsedChange={setParsedComponentCodes}
           />
         </div>
+      </div>
 
-        {/* Row 2: Master Seasons Selector */}
-        <div className="flex flex-col min-h-0">
-          <MasterSeasonSelector
-            selectedSeasons={selectedSeasons}
-            onSelectionChange={setSelectedSeasons}
-          />
-        </div>
-
-        {/* Row 2: Display Categories Dual-List */}
+      {/* Dual-List Filters Row — expands and scrolls internally */}
+      <div className="flex-1 min-h-0 grid grid-cols-2 gap-6 mb-6 overflow-y-auto pr-2">
+        {/* Row 1: Display Categories Selector (LEFT) */}
         <div className="flex flex-col min-h-0">
           <DualListSelector
             label="Display Categories"
@@ -222,9 +229,12 @@ export default function SearchCriteriaPanel({
           />
         </div>
 
-        {/* Row 3: Active State Filter */}
+        {/* Row 1: Master Seasons Selector (RIGHT) */}
         <div className="flex flex-col min-h-0">
-          <ActiveStateFilter value={activeState} onChange={setActiveState} />
+          <MasterSeasonSelector
+            selectedSeasons={selectedSeasons}
+            onSelectionChange={setSelectedSeasons}
+          />
         </div>
       </div>
 
@@ -232,7 +242,7 @@ export default function SearchCriteriaPanel({
       <div className="shrink-0 pt-4 border-t">
         <Button
           onClick={handleFinish}
-          disabled={isLoading || selectedCategories.length === 0}
+          disabled={isLoading || !hasAnyFilter}
           className="w-full"
         >
           {isLoading ? 'Finishing...' : 'Finish'}

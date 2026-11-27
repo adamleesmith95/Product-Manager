@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Button from './Button';
 
 interface ListItem {
@@ -28,6 +28,80 @@ export default function DualListSelector({
   onRemoveAll,
   loading = false,
 }: DualListSelectorProps) {
+  const [lastSelectedAvailableIndex, setLastSelectedAvailableIndex] = useState<number | null>(null);
+  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
+
+  const handleAvailableItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
+    e.preventDefault();
+
+    // Single click (no modifiers)
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      onAdd(item);
+      setLastSelectedAvailableIndex(index);
+      return;
+    }
+
+    // Ctrl/Cmd + Click: Toggle individual
+    if (e.ctrlKey || e.metaKey) {
+      const isSelected = selectedItems.some((s) => s.id === item.id);
+      if (isSelected) {
+        onRemove(item);
+      } else {
+        onAdd(item);
+      }
+      setLastSelectedAvailableIndex(index);
+      return;
+    }
+
+    // Shift + Click: Range select (add all items in range)
+    if (e.shiftKey && lastSelectedAvailableIndex !== null) {
+      const start = Math.min(lastSelectedAvailableIndex, index);
+      const end = Math.max(lastSelectedAvailableIndex, index);
+      
+      for (let i = start; i <= end; i++) {
+        if (i < availableItems.length) {
+          const rangeItem = availableItems[i];
+          const isSelected = selectedItems.some((s) => s.id === rangeItem.id);
+          if (!isSelected) {
+            onAdd(rangeItem);
+          }
+        }
+      }
+      setLastSelectedAvailableIndex(index);
+    }
+  };
+
+  const handleSelectedItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
+    e.preventDefault();
+
+    // Single click (no modifiers)
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      onRemove(item);
+      setLastSelectedIndex(index);
+      return;
+    }
+
+    // Ctrl/Cmd + Click: Toggle individual
+    if (e.ctrlKey || e.metaKey) {
+      onRemove(item);
+      setLastSelectedIndex(index);
+      return;
+    }
+
+    // Shift + Click: Range select (remove all items in range)
+    if (e.shiftKey && lastSelectedIndex !== null) {
+      const start = Math.min(lastSelectedIndex, index);
+      const end = Math.max(lastSelectedIndex, index);
+      
+      for (let i = start; i <= end; i++) {
+        if (i < selectedItems.length) {
+          onRemove(selectedItems[i]);
+        }
+      }
+      setLastSelectedIndex(index);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full gap-2">
       <div className="text-sm font-medium text-neutral-700">{label}</div>
@@ -52,10 +126,10 @@ export default function DualListSelector({
               <div className="text-xs text-neutral-500">No items available</div>
             ) : (
               <div className="space-y-1">
-                {availableItems.map((item) => (
+                {availableItems.map((item, index) => (
                   <button
                     key={item.id}
-                    onClick={() => onAdd(item)}
+                    onClick={(e) => handleAvailableItemClick(item, index, e)}
                     disabled={loading}
                     className="w-full text-left text-xs p-2 rounded bg-white hover:bg-blue-50 disabled:opacity-50 border border-transparent hover:border-blue-300 transition-colors"
                   >
@@ -107,10 +181,10 @@ export default function DualListSelector({
               <div className="text-xs text-neutral-500">No items selected</div>
             ) : (
               <div className="space-y-1">
-                {selectedItems.map((item) => (
+                {selectedItems.map((item, index) => (
                   <button
                     key={item.id}
-                    onClick={() => onRemove(item)}
+                    onClick={(e) => handleSelectedItemClick(item, index, e)}
                     disabled={loading}
                     className="w-full text-left text-xs p-2 rounded bg-blue-100 hover:bg-blue-200 disabled:opacity-50 border border-blue-300 transition-colors"
                   >
