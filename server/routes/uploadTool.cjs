@@ -36,12 +36,21 @@ const exportCache = new Map();
  */
 router.post('/upload-tool/export', async (req, res) => {
   try {
-    const { displayCategoryCodes = [], exportFormat = 'xlsx', includeInactive = false, customFileName = null } = req.body;
+    const {
+      displayCategoryCodes = [],
+      productHeaderCodes = [],
+      productComponentCodes = [],
+      masterSeasonCodes = [],
+      activeState = 'active',
+      exportFormat = 'xlsx',
+      includeInactive = false,
+      customFileName = null,
+    } = req.body;
 
-    // Validate input
-    if (!Array.isArray(displayCategoryCodes) || displayCategoryCodes.length === 0) {
+    // Validate input - at least one filter should be provided
+    if (displayCategoryCodes.length === 0) {
       return res.status(400).json({
-        error: 'Invalid request: displayCategoryCodes must be a non-empty array',
+        error: 'Invalid request: displayCategoryCodes must be provided',
       });
     }
 
@@ -51,7 +60,18 @@ router.post('/upload-tool/export', async (req, res) => {
       });
     }
 
-    console.log(`[UPLOAD_TOOL] Starting export for categories: ${displayCategoryCodes.join(', ')}`);
+    if (!['active', 'inactive', 'both'].includes(activeState)) {
+      return res.status(400).json({
+        error: 'Invalid activeState: must be "active", "inactive", or "both"',
+      });
+    }
+
+    console.log(`[UPLOAD_TOOL] Starting export with filters:
+      - Display Categories: ${displayCategoryCodes.join(', ')}
+      - PHC Codes: ${productHeaderCodes.length > 0 ? productHeaderCodes.join(', ') : 'none'}
+      - Component Codes: ${productComponentCodes.length > 0 ? productComponentCodes.join(', ') : 'none'}
+      - Master Seasons: ${masterSeasonCodes.length > 0 ? masterSeasonCodes.join(', ') : 'none'}
+      - Active State: ${activeState}`);
 
     const pool = await getPool();
 
@@ -76,6 +96,32 @@ router.post('/upload-tool/export', async (req, res) => {
                sdg.display_group_code, sdg.description
       ORDER BY sdc.display_order, sdc.description;
     `;
+
+    // Build filter conditions dynamically
+    let whereClauseExtension = '';
+    
+    if (productHeaderCodes.length > 0) {
+      const phcParams = productHeaderCodes.map((_, idx) => `@phc${idx}`).join(', ');
+      whereClauseExtension += `\n        AND sph.product_header_code IN (${phcParams})`;
+    }
+    
+    if (productComponentCodes.length > 0) {
+      const compParams = productComponentCodes.map((_, idx) => `@comp${idx}`).join(', ');
+      whereClauseExtension += `\n        AND sp.product_code IN (${compParams})`;
+    }
+    
+    if (masterSeasonCodes.length > 0) {
+      const seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
+      whereClauseExtension += `\n        AND ps.MasterPricingSeasonCode IN (${seasonParams})`;
+    }
+    
+    // Add active state filter
+    if (activeState === 'active') {
+      whereClauseExtension += `\n        AND sph.active_ind = 'Y'`;
+    } else if (activeState === 'inactive') {
+      whereClauseExtension += `\n        AND sph.active_ind = 'N'`;
+    }
+    // For 'both', no active_ind filter
 
     // Query 2: Get detailed export data with all 19 columns
     // UNION of two pricing types:
@@ -111,7 +157,7 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product sp ON spp.product_code = sp.product_code
         INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
         LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        WHERE sdc.display_category_code IN (${categoryParams})
+        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}
         
         UNION ALL
         
@@ -140,7 +186,7 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product_header sph ON sdc.display_category_code = sph.display_category_code
         INNER JOIN dbo.s_date_range_product_price sdrpp ON sph.product_header_code = sdrpp.product_header_code
         INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
-        WHERE sdc.display_category_code IN (${categoryParams})
+        WHERE sdc.display_category_code IN (${categoryParams})${whereClauseExtension}
       ) AS combined
       ORDER BY [Display Order], [PHC], Component;
     `;
@@ -149,6 +195,15 @@ router.post('/upload-tool/export', async (req, res) => {
     const request = pool.request();
     displayCategoryCodes.forEach((code, idx) => {
       request.input(`cat${idx}`, code);
+    });
+    productHeaderCodes.forEach((code, idx) => {
+      request.input(`phc${idx}`, code);
+    });
+    productComponentCodes.forEach((code, idx) => {
+      request.input(`comp${idx}`, code);
+    });
+    masterSeasonCodes.forEach((code, idx) => {
+      request.input(`season${idx}`, code);
     });
 
     const categoryResult = await request.query(categorySql);
@@ -376,6 +431,45 @@ router.get('/upload-tool/export/file/:fileId', async (req, res) => {
     console.error(`[UPLOAD_TOOL] Download error:`, err);
     res.status(500).json({
       error: 'File download failed',
+      detail: err.message,
+    });
+  }
+});
+
+/**
+ * GET /api/lookups/master-seasons
+ * Returns all available master pricing seasons sorted by display order and description
+ * Used for the dual-list selector in the advanced filter UI
+ * StatusCode: 1 = Active, 2 = Inactive
+ */
+router.get('/lookups/master-seasons', async (_req, res) => {
+  try {
+    console.log('[UPLOAD_TOOL] Fetching master pricing seasons...');
+    const pool = await getPool();
+
+    const sql = `
+      SELECT 
+        MasterPricingSeasonCode AS id,
+        DisplayOrder AS [order],
+        Description
+      FROM MasterPricingSeason
+      WHERE StatusCode = 1
+      ORDER BY DisplayOrder, Description
+    `;
+
+    const result = await pool.request().query(sql);
+    const seasons = result.recordset.map((row) => ({
+      id: String(row.id),
+      order: row.order,
+      description: row.Description,
+    }));
+
+    console.log(`[UPLOAD_TOOL] Fetched ${seasons.length} master pricing seasons`);
+    res.json(seasons);
+  } catch (err) {
+    console.error('[UPLOAD_TOOL] Error fetching master seasons:', err);
+    res.status(500).json({
+      error: 'Failed to fetch master pricing seasons',
       detail: err.message,
     });
   }

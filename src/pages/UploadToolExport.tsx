@@ -1,6 +1,6 @@
 // src/pages/UploadToolExport.tsx
 import React, { useState } from 'react';
-import UploadExportPanel from '../components/UploadExportPanel';
+import SearchCriteriaPanel from '../components/SearchCriteriaPanel';
 
 // Extend Window interface for File System Access API
 declare global {
@@ -123,7 +123,7 @@ export default function UploadToolExport() {
 
       {/* Main Content — Single Panel */}
       <div className="flex-1 min-h-0">
-        <UploadExportPanel
+        <SearchCriteriaPanel
           onExportStart={handleExportStart}
           onExportComplete={handleExportComplete}
           onExportError={handleExportError}
