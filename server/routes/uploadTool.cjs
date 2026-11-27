@@ -280,6 +280,68 @@ router.post('/upload-tool/export', async (req, res) => {
         INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
         LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
         ${dateRangeWhereClause}
+        
+        UNION ALL
+        
+        -- Season + Location pricing
+        SELECT
+          sph.product_header_code AS PHC,
+          sph.description AS [PHC Description],
+          sph.display_order AS [Display Order],
+          sdc.description AS [Display Category],
+          sp.product_code AS Component,
+          sp.description AS [Component Description],
+          NULL AS [Effective Date],
+          NULL AS [Expiration Date],
+          mps.Description AS [Master Season],
+          ps.PricingSeasonCode AS [Season Code],
+          ps.Description AS [Season Description],
+          sl.location_code AS [Location Code],
+          sl.location_description AS [Location Description],
+          ISNULL(CAST(sslpp.price AS VARCHAR(20)), '0.00') AS Price,
+          sph.active_ind AS [Active Indicator],
+          sslpp.price_allocation_ind AS [Price Allocation Indicator],
+          sslpp.discount_allocation_ind AS [Discount Allocation Indicator],
+          sslpp.commission_allocation_ind AS [Commission Allocation Indicator],
+          'LS' AS [Pricing Type]
+        FROM dbo.s_season_location_product_price sslpp
+        INNER JOIN s_product_header sph ON sslpp.product_header_code = sph.product_header_code
+        INNER JOIN s_product sp ON sslpp.product_code = sp.product_code
+        INNER JOIN PricingSeason ps ON sslpp.PricingSeasonCode = ps.PricingSeasonCode
+        LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
+        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
+        LEFT JOIN s_location sl ON sslpp.sale_location_code = sl.location_code
+        ${seasonBaseWhereClause}
+        
+        UNION ALL
+        
+        -- Date range + Location pricing
+        SELECT
+          sph.product_header_code AS PHC,
+          sph.description AS [PHC Description],
+          sph.display_order AS [Display Order],
+          sdc.description AS [Display Category],
+          sp.product_code AS Component,
+          sp.description AS [Component Description],
+          CONVERT(DATE, sdrlpp.effective_date) AS [Effective Date],
+          CONVERT(DATE, sdrlpp.expiration_date) AS [Expiration Date],
+          NULL AS [Master Season],
+          NULL AS [Season Code],
+          NULL AS [Season Description],
+          sl.location_code AS [Location Code],
+          sl.location_description AS [Location Description],
+          ISNULL(CAST(sdrlpp.price AS VARCHAR(20)), '0.00') AS Price,
+          sph.active_ind AS [Active Indicator],
+          sdrlpp.price_allocation_ind AS [Price Allocation Indicator],
+          sdrlpp.discount_allocation_ind AS [Discount Allocation Indicator],
+          sdrlpp.commission_allocation_ind AS [Commission Allocation Indicator],
+          'LD' AS [Pricing Type]
+        FROM dbo.s_date_range_location_product_price sdrlpp
+        INNER JOIN s_product_header sph ON sdrlpp.product_header_code = sph.product_header_code
+        INNER JOIN s_product sp ON sdrlpp.product_code = sp.product_code
+        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
+        LEFT JOIN s_location sl ON sdrlpp.sale_location_code = sl.location_code
+        ${dateRangeWhereClause}
       ) AS combined
       ORDER BY [Display Order], [PHC], Component;
     `;
