@@ -634,6 +634,316 @@ router.get('/lookups/master-seasons', async (_req, res) => {
   }
 });
 
+// =====================================================
+// IMPORT ROUTES
+// =====================================================
+
+const ImportValidator = require('../services/ImportValidator.cjs');
+const ImportProcessor = require('../services/ImportProcessor.cjs');
+const multer = require('multer');
+
+const upload = multer({ storage: multer.memoryStorage() });
+
+/**
+ * POST /api/upload-tool/import/validate
+ * Validates an Excel import file and returns validation results
+ *
+ * Request: multipart/form-data with 'file' field
+ * Response: validation results with errors/warnings
+ */
+router.post('/upload-tool/import/validate', upload.single('file'), async (req, res) => {
+  try {
+    console.log('[UPLOAD_TOOL_IMPORT] Validating file');
+
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'No file provided',
+      });
+    }
+
+    if (!req.file.originalname.toLowerCase().endsWith('.xlsx')) {
+      return res.status(400).json({
+        error: 'Invalid file format: only .xlsx files are supported',
+      });
+    }
+
+    const validationResult = await ImportValidator.validateFile(req.file.buffer);
+
+    console.log(`[UPLOAD_TOOL_IMPORT] Validation complete: valid=${validationResult.valid}`);
+
+    res.json({
+      success: true,
+      ...validationResult,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Validation error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
+ * POST /api/upload-tool/import/preview
+ * Returns preview of validated records (first 100 rows)
+ *
+ * Request: multipart/form-data with 'file' field
+ * Response: preview data with type breakdown
+ */
+router.post('/upload-tool/import/preview', upload.single('file'), async (req, res) => {
+  try {
+    console.log('[UPLOAD_TOOL_IMPORT] Generating preview');
+
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'No file provided',
+      });
+    }
+
+    const { rows } = await ImportValidator.parseExcelFile(req.file.buffer);
+
+    // Type detection for preview
+    const typeMap = {};
+    const typeBreakdown = { S: 0, D: 0, LS: 0, LD: 0 };
+
+    rows.forEach((row, idx) => {
+      const type = ImportValidator.detectPricingType(row);
+      if (type !== 'ERROR') {
+        typeMap[idx] = type;
+        typeBreakdown[type]++;
+      }
+    });
+
+    // Get first 100 rows
+    const preview = rows.slice(0, 100);
+
+    res.json({
+      success: true,
+      recordCount: rows.length,
+      typeBreakdown,
+      preview,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Preview error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
+ * POST /api/upload-tool/import/stage
+ * Stages validated records to database in separate batches per type
+ *
+ * Request body:
+ * {
+ *   file: FormData (multipart upload),
+ *   typeMap: { "0": "S", "50": "D", ... }
+ * }
+ *
+ * Response:
+ * {
+ *   success: true,
+ *   batchIds: { "S": "uuid", "D": "uuid", ... },
+ *   recordsPerType: { "S": 50, "D": 30, ... },
+ *   stagingDetails: [ ... ]
+ * }
+ */
+router.post('/upload-tool/import/stage', upload.single('file'), async (req, res) => {
+  try {
+    console.log('[UPLOAD_TOOL_IMPORT] Staging records');
+
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'No file provided',
+      });
+    }
+
+    // Parse typeMap from request body or recalculate
+    const { rows } = await ImportValidator.parseExcelFile(req.file.buffer);
+
+    const typeMap = {};
+    rows.forEach((row, idx) => {
+      typeMap[idx] = ImportValidator.detectPricingType(row);
+    });
+
+    // Filter out ERROR types
+    const validRows = rows.filter((_, idx) => typeMap[idx] !== 'ERROR');
+    const validTypeMap = {};
+    validRows.forEach((row, idx) => {
+      const originalIdx = rows.indexOf(row);
+      validTypeMap[originalIdx] = typeMap[originalIdx];
+    });
+
+    // Get user from request (will need auth middleware)
+    const userId = req.user?.username || req.headers['x-user-id'] || 'system';
+
+    // Stage records
+    const { batchIds, recordsPerType, stagingDetails } = await ImportProcessor.stageRecords(
+      rows,
+      typeMap,
+      userId
+    );
+
+    console.log('[UPLOAD_TOOL_IMPORT] Records staged successfully');
+
+    res.json({
+      success: true,
+      batchIds,
+      recordsPerType,
+      stagingDetails,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Staging error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
+ * GET /api/upload-tool/import/batches
+ * Retrieves all pending batches across all 4 tables
+ *
+ * Response:
+ * {
+ *   success: true,
+ *   batches: [ { batchId, owner, updatedDate, type, typeDisplay, recordCount }, ... ]
+ * }
+ */
+router.get('/upload-tool/import/batches', async (_req, res) => {
+  try {
+    console.log('[UPLOAD_TOOL_IMPORT] Fetching pending batches');
+
+    const batches = await ImportProcessor.queryPendingBatches();
+
+    res.json({
+      success: true,
+      batches,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Fetch batches error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
+ * GET /api/upload-tool/import/batch/:batchId
+ * Retrieves detail rows for a specific batch
+ *
+ * Query params:
+ * - type: 'S', 'D', 'LS', or 'LD'
+ *
+ * Response:
+ * {
+ *   success: true,
+ *   batchId,
+ *   type,
+ *   recordCount,
+ *   rows: [ ... ]
+ * }
+ */
+router.get('/upload-tool/import/batch/:batchId', async (req, res) => {
+  try {
+    const { batchId } = req.params;
+    const { type } = req.query;
+
+    if (!type || !['S', 'D', 'LS', 'LD'].includes(type)) {
+      return res.status(400).json({
+        error: 'Invalid or missing type parameter (must be S, D, LS, or LD)',
+      });
+    }
+
+    console.log(`[UPLOAD_TOOL_IMPORT] Fetching detail rows for batch ${batchId} (type: ${type})`);
+
+    const rows = await ImportProcessor.getDetailRows(batchId, type);
+
+    res.json({
+      success: true,
+      batchId,
+      type,
+      recordCount: rows.length,
+      rows,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Fetch detail rows error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
+ * POST /api/upload-tool/import/approve
+ * Approves one or more batches (promotes to production)
+ *
+ * Request body:
+ * {
+ *   batchRequests: [
+ *     { batchId: "uuid", type: "S" },
+ *     { batchId: "uuid", type: "D" }
+ *   ]
+ * }
+ *
+ * Response:
+ * {
+ *   success: true,
+ *   approvedBatches: [ { batchId, type, typeDisplay, recordsCopied }, ... ]
+ * }
+ */
+router.post('/upload-tool/import/approve', async (req, res) => {
+  try {
+    const { batchRequests } = req.body;
+
+    if (!Array.isArray(batchRequests) || batchRequests.length === 0) {
+      return res.status(400).json({
+        error: 'Invalid request: batchRequests must be a non-empty array',
+      });
+    }
+
+    // Validate each request
+    for (const request of batchRequests) {
+      if (!request.batchId || !['S', 'D', 'LS', 'LD'].includes(request.type)) {
+        return res.status(400).json({
+          error: 'Invalid batch request: each must have batchId and valid type (S, D, LS, LD)',
+        });
+      }
+    }
+
+    // Get user from request
+    const userId = req.user?.username || req.headers['x-user-id'] || 'system';
+
+    console.log(`[UPLOAD_TOOL_IMPORT] Approving ${batchRequests.length} batches`);
+
+    const results = await ImportProcessor.approveBatches(batchRequests, userId);
+
+    // Check if all succeeded
+    const allSuccess = results.every(r => r.success);
+
+    if (!allSuccess) {
+      console.warn('[UPLOAD_TOOL_IMPORT] Some batches failed approval');
+    }
+
+    res.json({
+      success: allSuccess,
+      approvedBatches: results,
+    });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Approval error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
 /**
  * GET /api/upload-tool/health
  * Simple health check for the upload tool service
