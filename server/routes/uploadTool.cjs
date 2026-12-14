@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool.cjs');
+const sql = require('mssql/msnodesqlv8');
 const ExcelJS = require('exceljs');
 const fs = require('fs');
 const path = require('path');
@@ -79,296 +80,62 @@ router.post('/upload-tool/export', async (req, res) => {
       - Master Seasons: ${masterSeasonCodes.length > 0 ? masterSeasonCodes.join(', ') : 'none'}
       - Active State: ${activeState}`);
 
+    // Same data path as the original UploadTool: criteria go into the s_upload_*_temp
+    // session tables, then sp_vri_upload_getproducts returns whole PHCs matching ANY
+    // criterion (PHC / component / master season / display category).
     const pool = await getPool();
+    const sessionId = crypto.randomUUID();
+    const activeInd = activeState === 'active' ? 'Y' : activeState === 'inactive' ? 'N' : '';
 
-    // Build parameterized query filters - all will be used with OR logic
-    let categoryParams = '';
-    let phcParams = '';
-    let componentParams = '';
-    let seasonParams = '';
+    const addCriterion = (params) =>
+      pool.request()
+        .input('function_code', sql.Int, 2)
+        .input('session_id', sql.VarChar(255), sessionId)
+        .input('product_header_code', sql.VarChar(18), params.phc ?? '')
+        .input('product_code', sql.VarChar(18), params.component ?? '')
+        .input('MasterPricingSeasonCode', sql.Int, params.season ?? -1)
+        .input('display_category_code', sql.Int, params.category ?? -1)
+        .execute('sp_vri_upload_getproducts');
 
-    if (displayCategoryCodes.length > 0) {
-      categoryParams = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
-    }
-    
-    if (productHeaderCodes.length > 0) {
-      phcParams = productHeaderCodes.map((_, idx) => `@phc${idx}`).join(', ');
-    }
-    
-    if (productComponentCodes.length > 0) {
-      componentParams = productComponentCodes.map((_, idx) => `@comp${idx}`).join(', ');
-    }
-    
-    if (masterSeasonCodes.length > 0) {
-      seasonParams = masterSeasonCodes.map((_, idx) => `@season${idx}`).join(', ');
-    }
+    const getPricing = async (pricingModel) => {
+      const result = await pool.request()
+        .input('function_code', sql.Int, 1)
+        .input('session_id', sql.VarChar(255), sessionId)
+        .input('pricing_model', sql.VarChar(18), pricingModel)
+        .input('active_ind', sql.Char(1), activeInd)
+        .execute('sp_vri_upload_getproducts');
+      return result.recordset ?? [];
+    };
 
-    // Build the WHERE clause with OR logic
-    // If a filter is provided, include results matching that filter
-    // If multiple filters are provided, OR them together
-    let categoryFilterClause = '';
-    let phcFilterClause = '';
-    let componentFilterClause = '';
-    let seasonFilterClause = '';
+    let rows = [];
+    try {
+      for (const code of productHeaderCodes) await addCriterion({ phc: String(code).trim() });
+      for (const code of productComponentCodes) await addCriterion({ component: String(code).trim() });
+      for (const code of masterSeasonCodes) await addCriterion({ season: parseInt(code, 10) });
+      for (const code of displayCategoryCodes) await addCriterion({ category: parseInt(code, 10) });
 
-    if (displayCategoryCodes.length > 0) {
-      categoryFilterClause = `sdc.display_category_code IN (${categoryParams})`;
-    }
-
-    if (productHeaderCodes.length > 0) {
-      phcFilterClause = `sph.product_header_code IN (${phcParams})`;
-    }
-
-    if (productComponentCodes.length > 0) {
-      componentFilterClause = `sp.product_code IN (${componentParams})`;
+      rows = [...(await getPricing('SEASON')), ...(await getPricing('DATERANGE'))];
+    } finally {
+      // function_code 3 removes this session's criteria rows
+      await pool.request()
+        .input('function_code', sql.Int, 3)
+        .input('session_id', sql.VarChar(255), sessionId)
+        .execute('sp_vri_upload_getproducts');
     }
 
-    if (masterSeasonCodes.length > 0) {
-      seasonFilterClause = `mps.MasterPricingSeasonCode IN (${seasonParams})`;
-    }
+    rows.sort(
+      (a, b) =>
+        a['Display Order'] - b['Display Order'] ||
+        String(a.PHC).localeCompare(String(b.PHC)) ||
+        String(a.Component).localeCompare(String(b.Component))
+    );
 
-    // Add active state filter
-    let activeStateClause = '';
-    if (activeState === 'active') {
-      activeStateClause = '\n        AND sph.active_ind = \'Y\'';
-    } else if (activeState === 'inactive') {
-      activeStateClause = '\n        AND sph.active_ind = \'N\'';
-    }
-    // For 'both', no active_ind filter
+    const productResult = { recordset: rows };
+    const categoryResult = { recordset: [...new Set(rows.map((r) => r['Display Category']))] };
 
-    // Query 1: Get display categories summary (only for selected categories)
-    let categorySql = '';
-    if (displayCategoryCodes.length > 0) {
-      const categoryParams2 = displayCategoryCodes.map((_, idx) => `@cat${idx}`).join(', ');
-      categorySql = `
-        SELECT
-          sdc.display_category_code,
-          sdc.description AS category_description,
-          sdc.display_order,
-          sdg.display_group_code,
-          sdg.description AS group_description,
-          COUNT(DISTINCT sph.product_header_code) AS product_count
-        FROM s_display_category sdc
-        LEFT JOIN s_display_group sdg ON sdc.display_group_code = sdg.display_group_code
-        LEFT JOIN s_product_header sph ON sph.display_category_code = sdc.display_category_code
-        WHERE sdc.display_category_code IN (${categoryParams2})
-          AND sdc.active_ind = 'Y'
-        GROUP BY sdc.display_category_code, sdc.description, sdc.display_order, 
-                 sdg.display_group_code, sdg.description
-        ORDER BY sdc.display_order, sdc.description;
-      `;
-    } else {
-      // If no categories specified, return empty set for category summary
-      categorySql = `SELECT TOP 0 
-        display_category_code = NULL,
-        category_description = NULL,
-        display_order = NULL,
-        display_group_code = NULL,
-        description = NULL,
-        product_count = NULL;`;
-    }
+    console.log(`[UPLOAD_TOOL] productResult.recordset length: ${productResult.recordset.length}`);
 
-    // Query 2: Get detailed export data with all 19 columns
-    // UNION of two pricing types with OR-based filtering
-    // Build the WHERE clause dynamically, referencing the actual columns
-    
-    // Build filter conditions array
-    let filterConditions = [];
-    if (categoryParams) {
-      filterConditions.push(`sph.display_category_code IN (${categoryParams})`);
-    }
-    if (phcParams) {
-      filterConditions.push(`sph.product_header_code IN (${phcParams})`);
-    }
-    if (componentParams) {
-      filterConditions.push(`sp.product_code IN (${componentParams})`);
-    }
-    if (seasonParams) {
-      filterConditions.push(`mps.MasterPricingSeasonCode IN (${seasonParams})`);
-    }
-    
-    // Build WHERE clause with OR logic for all filters, then AND for active state
-    let seasonBaseWhereClause = '';
-    let dateRangeWhereClause = '';
-    
-    if (filterConditions.length > 0) {
-      const orConditions = filterConditions.join(' OR ');
-      seasonBaseWhereClause = `WHERE (${orConditions})${activeStateClause}`;
-      
-      // For date range, exclude the season condition since it doesn't apply
-      let dateRangeConditions = [];
-      if (categoryParams) {
-        dateRangeConditions.push(`sph.display_category_code IN (${categoryParams})`);
-      }
-      if (phcParams) {
-        dateRangeConditions.push(`sph.product_header_code IN (${phcParams})`);
-      }
-      if (componentParams) {
-        dateRangeConditions.push(`sp.product_code IN (${componentParams})`);
-      }
-      
-      if (dateRangeConditions.length > 0) {
-        const orConditions2 = dateRangeConditions.join(' OR ');
-        dateRangeWhereClause = `WHERE (${orConditions2})${activeStateClause}`;
-      } else {
-        dateRangeWhereClause = `WHERE 1=1${activeStateClause}`;
-      }
-    } else {
-      seasonBaseWhereClause = `WHERE 1=1${activeStateClause}`;
-      dateRangeWhereClause = `WHERE 1=1${activeStateClause}`;
-    }
-
-    console.log(`[UPLOAD_TOOL] seasonBaseWhereClause: ${seasonBaseWhereClause}`);
-    console.log(`[UPLOAD_TOOL] dateRangeWhereClause: ${dateRangeWhereClause}`);
-
-    const productSql = `
-      SELECT * FROM (
-        -- Season-based pricing
-        SELECT
-          sph.product_header_code AS PHC,
-          sph.description AS [PHC Description],
-          sph.display_order AS [Display Order],
-          sdc.description AS [Display Category],
-          sp.product_code AS Component,
-          sp.description AS [Component Description],
-          NULL AS [Effective Date],
-          NULL AS [Expiration Date],
-          mps.Description AS [Master Season],
-          ps.PricingSeasonCode AS [Season Code],
-          ps.Description AS [Season Description],
-          NULL AS [Location Code],
-          NULL AS [Location Description],
-          ISNULL(CAST(spp.price AS VARCHAR(20)), '0.00') AS Price,
-          sph.active_ind AS [Active Indicator],
-          spp.price_allocation_ind AS [Price Allocation Indicator],
-          spp.discount_allocation_ind AS [Discount Allocation Indicator],
-          spp.commission_allocation_ind AS [Commission Allocation Indicator],
-          'S' AS [Pricing Type]
-        FROM dbo.s_season_product_price spp
-        INNER JOIN s_product_header sph ON spp.product_header_code = sph.product_header_code
-        INNER JOIN s_product sp ON spp.product_code = sp.product_code
-        INNER JOIN PricingSeason ps ON spp.PricingSeasonCode = ps.PricingSeasonCode
-        LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
-        ${seasonBaseWhereClause}
-        
-        UNION ALL
-        
-        -- Date range pricing
-        SELECT
-          sph.product_header_code AS PHC,
-          sph.description AS [PHC Description],
-          sph.display_order AS [Display Order],
-          sdc.description AS [Display Category],
-          sp.product_code AS Component,
-          sp.description AS [Component Description],
-          CONVERT(DATE, sdrpp.effective_date) AS [Effective Date],
-          CONVERT(DATE, sdrpp.expiration_date) AS [Expiration Date],
-          NULL AS [Master Season],
-          NULL AS [Season Code],
-          NULL AS [Season Description],
-          NULL AS [Location Code],
-          NULL AS [Location Description],
-          ISNULL(CAST(sdrpp.price AS VARCHAR(20)), '0.00') AS Price,
-          sph.active_ind AS [Active Indicator],
-          sdrpp.price_allocation_ind AS [Price Allocation Indicator],
-          sdrpp.discount_allocation_ind AS [Discount Allocation Indicator],
-          sdrpp.commission_allocation_ind AS [Commission Allocation Indicator],
-          'D' AS [Pricing Type]
-        FROM dbo.s_date_range_product_price sdrpp
-        INNER JOIN s_product_header sph ON sdrpp.product_header_code = sph.product_header_code
-        INNER JOIN s_product sp ON sdrpp.product_code = sp.product_code
-        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
-        ${dateRangeWhereClause}
-        
-        UNION ALL
-        
-        -- Season + Location pricing
-        SELECT
-          sph.product_header_code AS PHC,
-          sph.description AS [PHC Description],
-          sph.display_order AS [Display Order],
-          sdc.description AS [Display Category],
-          sp.product_code AS Component,
-          sp.description AS [Component Description],
-          NULL AS [Effective Date],
-          NULL AS [Expiration Date],
-          mps.Description AS [Master Season],
-          ps.PricingSeasonCode AS [Season Code],
-          ps.Description AS [Season Description],
-          sl.location_code AS [Location Code],
-          sl.description AS [Location Description],
-          ISNULL(CAST(sslpp.price AS VARCHAR(20)), '0.00') AS Price,
-          sph.active_ind AS [Active Indicator],
-          sslpp.price_allocation_ind AS [Price Allocation Indicator],
-          sslpp.discount_allocation_ind AS [Discount Allocation Indicator],
-          sslpp.commission_allocation_ind AS [Commission Allocation Indicator],
-          'LS' AS [Pricing Type]
-        FROM dbo.s_season_location_product_price sslpp
-        INNER JOIN s_product_header sph ON sslpp.product_header_code = sph.product_header_code
-        INNER JOIN s_product sp ON sslpp.product_code = sp.product_code
-        INNER JOIN PricingSeason ps ON sslpp.PricingSeasonCode = ps.PricingSeasonCode
-        LEFT JOIN MasterPricingSeason mps ON ps.MasterPricingSeasonCode = mps.MasterPricingSeasonCode
-        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
-        LEFT JOIN s_location sl ON sslpp.sale_location_code = sl.location_code
-        ${seasonBaseWhereClause}
-        
-        UNION ALL
-        
-        -- Date range + Location pricing
-        SELECT
-          sph.product_header_code AS PHC,
-          sph.description AS [PHC Description],
-          sph.display_order AS [Display Order],
-          sdc.description AS [Display Category],
-          sp.product_code AS Component,
-          sp.description AS [Component Description],
-          CONVERT(DATE, sdrlpp.effective_date) AS [Effective Date],
-          CONVERT(DATE, sdrlpp.expiration_date) AS [Expiration Date],
-          NULL AS [Master Season],
-          NULL AS [Season Code],
-          NULL AS [Season Description],
-          sl.location_code AS [Location Code],
-          sl.description AS [Location Description],
-          ISNULL(CAST(sdrlpp.price AS VARCHAR(20)), '0.00') AS Price,
-          sph.active_ind AS [Active Indicator],
-          sdrlpp.price_allocation_ind AS [Price Allocation Indicator],
-          sdrlpp.discount_allocation_ind AS [Discount Allocation Indicator],
-          sdrlpp.commission_allocation_ind AS [Commission Allocation Indicator],
-          'LD' AS [Pricing Type]
-        FROM dbo.s_date_range_location_product_price sdrlpp
-        INNER JOIN s_product_header sph ON sdrlpp.product_header_code = sph.product_header_code
-        INNER JOIN s_product sp ON sdrlpp.product_code = sp.product_code
-        LEFT JOIN s_display_category sdc ON sph.display_category_code = sdc.display_category_code
-        LEFT JOIN s_location sl ON sdrlpp.sale_location_code = sl.location_code
-        ${dateRangeWhereClause}
-      ) AS combined
-      ORDER BY [Display Order], [PHC], Component;
-    `;
-
-    // Execute queries with parameters
-    const request = pool.request();
-    displayCategoryCodes.forEach((code, idx) => {
-      request.input(`cat${idx}`, code);
-    });
-    productHeaderCodes.forEach((code, idx) => {
-      request.input(`phc${idx}`, code);
-    });
-    productComponentCodes.forEach((code, idx) => {
-      request.input(`comp${idx}`, code);
-    });
-    masterSeasonCodes.forEach((code, idx) => {
-      request.input(`season${idx}`, code);
-    });
-
-    console.log(`[UPLOAD_TOOL] Executing productSql:\n${productSql}`);
-    
-    const categoryResult = await request.query(categorySql);
-    const productResult = await request.query(productSql);
-
-    console.log(`[UPLOAD_TOOL] productResult.recordset length: ${productResult.recordset?.length || 0}`);
-
-    if (!productResult.recordset || productResult.recordset.length === 0) {
+    if (productResult.recordset.length === 0) {
       console.warn(`[UPLOAD_TOOL] No product records found for export`);
       return res.status(400).json({
         error: 'No product records found matching the specified filters',
@@ -376,7 +143,7 @@ router.post('/upload-tool/export', async (req, res) => {
     }
 
     console.log(
-      `[UPLOAD_TOOL] Retrieved ${categoryResult.recordset?.length || 0} categories and ${productResult.recordset.length} product records`
+      `[UPLOAD_TOOL] Retrieved ${categoryResult.recordset.length} categories and ${productResult.recordset.length} product records`
     );
 
     // Build Excel workbook with single Sheet1 containing all 19 columns
@@ -439,13 +206,13 @@ router.post('/upload-tool/export', async (req, res) => {
           let dateObj;
 
           if (typeof val === 'string') {
-            // Parse SQL Server DATE format (YYYY-MM-DD)
-            const dateParts = val.match(/(\d{4})-(\d{2})-(\d{2})/);
+            // sp_vri_upload_getproducts returns dates as MM-DD-YYYY, or the text NULL when blank
+            const dateParts = val.match(/^(\d{2})-(\d{2})-(\d{4})$/);
             if (dateParts) {
-              const [, year, month, day] = dateParts;
+              const [, month, day, year] = dateParts;
               dateObj = new Date(Date.UTC(parseInt(year), parseInt(month) - 1, parseInt(day)));
             } else {
-              return '';
+              return val;
             }
           } else if (val instanceof Date) {
             // SQL Server driver converted DATE to local timezone Date object
@@ -686,7 +453,7 @@ router.post('/upload-tool/import/validate', upload.single('file'), async (req, r
 
 /**
  * POST /api/upload-tool/import/preview
- * Returns preview of validated records (first 100 rows)
+ * Returns preview of the file's records (first 1000 rows) and the columns that contain data
  *
  * Request: multipart/form-data with 'file' field
  * Response: preview data with type breakdown
@@ -715,13 +482,28 @@ router.post('/upload-tool/import/preview', upload.single('file'), async (req, re
       }
     });
 
-    // Get first 100 rows
-    const preview = rows.slice(0, 100);
+    const isBlank = (v) => v === undefined || v === null || String(v).trim() === '';
+
+    // Only columns that actually carry data in the file, labelled as in the file header.
+    const columns = ImportValidator.REQUIRED_COLUMNS
+      .map((label) => ({ key: ImportValidator.COLUMN_MAPPING[label], label }))
+      .filter(({ key }) => rows.some((row) => !isBlank(row[key])));
+
+    const columnLabels = Object.fromEntries(
+      ImportValidator.REQUIRED_COLUMNS.map((label) => [ImportValidator.COLUMN_MAPPING[label], label])
+    );
+
+    const formatValue = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
+    const preview = rows.slice(0, 1000).map((row) =>
+      Object.fromEntries(columns.map(({ key }) => [key, formatValue(row[key])]))
+    );
 
     res.json({
       success: true,
       recordCount: rows.length,
       typeBreakdown,
+      columns,
+      columnLabels,
       preview,
     });
   } catch (err) {
@@ -777,8 +559,8 @@ router.post('/upload-tool/import/stage', upload.single('file'), async (req, res)
       validTypeMap[originalIdx] = typeMap[originalIdx];
     });
 
-    // Get user from request (will need auth middleware)
-    const userId = req.user?.username || req.headers['x-user-id'] || 'system';
+    // Owner logged on the staged rows: the Windows account, like the original UploadTool
+    const userId = ImportProcessor.getOperatorId();
 
     // Stage records
     const { batchIds, recordsPerType, stagingDetails } = await ImportProcessor.stageRecords(
@@ -881,6 +663,30 @@ router.get('/upload-tool/import/batch/:batchId', async (req, res) => {
 });
 
 /**
+ * DELETE /api/upload-tool/import/batch/:batchId
+ * Deletes a staged batch (sp_upload_delete_pmut_batch marks it process_flag = 4)
+ */
+router.delete('/upload-tool/import/batch/:batchId', async (req, res) => {
+  try {
+    const { batchId } = req.params;
+
+    if (!/^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$/.test(batchId)) {
+      return res.status(400).json({ error: 'Invalid batch id' });
+    }
+
+    await ImportProcessor.deleteBatch(batchId, ImportProcessor.getOperatorId());
+
+    res.json({ success: true, batchId });
+  } catch (err) {
+    console.error('[UPLOAD_TOOL_IMPORT] Delete batch error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+});
+
+/**
  * POST /api/upload-tool/import/approve
  * Approves one or more batches (promotes to production)
  *
@@ -917,8 +723,7 @@ router.post('/upload-tool/import/approve', async (req, res) => {
       }
     }
 
-    // Get user from request
-    const userId = req.user?.username || req.headers['x-user-id'] || 'system';
+    const userId = ImportProcessor.getOperatorId();
 
     console.log(`[UPLOAD_TOOL_IMPORT] Approving ${batchRequests.length} batches`);
 

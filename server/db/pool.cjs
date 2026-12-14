@@ -22,7 +22,7 @@ function buildConfig(serverKey) {
       encrypt: false,
       trustServerCertificate: true,
       connectionTimeout: 5000,
-      requestTimeout: 5000,
+      requestTimeout: 60000,
     },
   };
 }

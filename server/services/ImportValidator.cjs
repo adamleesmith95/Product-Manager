@@ -113,7 +113,9 @@ class ImportValidator {
         row.eachCell((cell, colIndex) => {
           const displayColumnName = ImportValidator.REQUIRED_COLUMNS[colIndex - 1];
           const dbColumnName = ImportValidator.COLUMN_MAPPING[displayColumnName];
-          rowData[dbColumnName] = cell.value;
+          // The original export writes the literal text NULL for blank cells.
+          const isNullText = typeof cell.value === 'string' && cell.value.trim().toUpperCase() === 'NULL';
+          rowData[dbColumnName] = isNullText ? null : cell.value;
         });
         rows.push(rowData);
       });
@@ -303,9 +305,17 @@ class ImportValidator {
       if (row.master_pricing_season_code) {
         const seasonCode = String(row.master_pricing_season_code).trim();
         if (seasonCode) {
+          // The export's "Master Season" column holds the Description, so accept a
+          // description, a bare numeric code, or a trailing "(code)".
+          const codeMatch = seasonCode.match(/^(\d+)$|\((\d+)\)\s*$/);
+          const parsedCode = codeMatch ? parseInt(codeMatch[1] || codeMatch[2], 10) : null;
           const seasonResult = await pool.request()
-            .input('seasonCode', sql.NVarChar, seasonCode)
-            .query('SELECT 1 FROM s_pricing_season WHERE master_pricing_season_code = @seasonCode');
+            .input('seasonDesc', sql.NVarChar, seasonCode)
+            .input('seasonCode', sql.Int, parsedCode)
+            .query(`
+              SELECT 1 FROM dbo.MasterPricingSeason
+              WHERE Description = @seasonDesc OR MasterPricingSeasonCode = @seasonCode
+            `);
 
           if (seasonResult.recordset.length === 0) {
             errors.push({

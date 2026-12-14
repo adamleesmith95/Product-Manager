@@ -13,10 +13,12 @@ interface Batch {
 }
 
 interface StagedBatchesPanelProps {
-  onBackToUpload: () => void;
+  onBackToUpload?: () => void;
+  embedded?: boolean;
+  refreshKey?: number;
 }
 
-export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPanelProps) {
+export default function StagedBatchesPanel({ onBackToUpload, embedded = false, refreshKey = 0 }: StagedBatchesPanelProps) {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selectedBatches, setSelectedBatches] = useState<string[]>([]);
   const [expandedBatches, setExpandedBatches] = useState<string[]>([]);
@@ -26,10 +28,10 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
   const [showApprovalSuccess, setShowApprovalSuccess] = useState(false);
   const [approvedBatches, setApprovedBatches] = useState<Batch[]>([]);
 
-  // Fetch pending batches on mount
+  // Fetch pending batches on mount and whenever the parent signals new staging
   useEffect(() => {
     fetchBatches();
-  }, []);
+  }, [refreshKey]);
 
   const fetchBatches = async () => {
     setIsLoading(true);
@@ -59,6 +61,42 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
         ? prev.filter(id => id !== batchId)
         : [...prev, batchId]
     );
+  };
+
+  // Click selects one batch; Ctrl/Cmd+click adds or removes it (Windows-style)
+  const handleRowClick = (batchId: string, e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      toggleBatchSelect(batchId);
+    } else {
+      setSelectedBatches([batchId]);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (selectedBatches.length === 0 || isLoading) return;
+
+    const count = selectedBatches.length;
+    if (!window.confirm(`Delete ${count} staged batch${count === 1 ? '' : 'es'}? This cannot be undone.`)) return;
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      for (const batchId of selectedBatches) {
+        const res = await fetch(`/api/upload-tool/import/batch/${batchId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Failed to delete batch');
+        }
+      }
+      setSelectedBatches([]);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Error deleting batch';
+      setError(errorMsg);
+      console.error('[StagedBatchesPanel] Error:', errorMsg);
+    } finally {
+      await fetchBatches();
+    }
   };
 
   const toggleBatchExpand = async (batch: Batch) => {
@@ -150,37 +188,19 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
     return new Date(dateStr).toLocaleString();
   };
 
-  const COLUMNS = [
-    'product_header_code',
-    'product_component_code',
-    'effective_date',
-    'expiration_date',
-    'master_pricing_season_code',
-    'location_code',
-    'cost_amount',
-    'cost_per_unit',
-    'list_price',
-    'list_price_per_unit',
-    'wholesale_price',
-    'wholesale_price_per_unit',
-    'retail_price',
-    'retail_price_per_unit',
-    'discount_price',
-    'discount_price_per_unit',
-    'margin_percent',
-    'active_indicator',
-    'comments',
-  ];
+  const columnsFor = (rows: any[]) => Object.keys(rows[0] ?? {});
 
   return (
-    <div className="bg-white border border-neutral-200 rounded p-6 space-y-6">
+    <div className={embedded ? 'space-y-4' : 'bg-white border border-neutral-200 rounded p-6 space-y-6'}>
       {/* Header */}
-      <div>
-        <h2 className="text-xl font-bold text-neutral-900">Staged Batches</h2>
-        <p className="text-sm text-neutral-600 mt-1">
-          Review and approve batches ready for promotion to production
-        </p>
-      </div>
+      {!embedded && (
+        <div>
+          <h2 className="text-xl font-bold text-neutral-900">Staged Batches</h2>
+          <p className="text-sm text-neutral-600 mt-1">
+            Review and approve batches ready for promotion to production
+          </p>
+        </div>
+      )}
 
       {/* Error Display */}
       {error && (
@@ -210,7 +230,16 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
       {/* Batches Table */}
       {batches.length > 0 && (
         <>
-          <div className="overflow-x-auto border border-neutral-200 rounded">
+          <div
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Delete') {
+                e.preventDefault();
+                handleDeleteSelected();
+              }
+            }}
+            className="overflow-x-auto border border-neutral-200 rounded focus:outline-none focus:ring-2 focus:ring-blue-300"
+          >
             <table className="w-full">
               <thead className="bg-neutral-100 border-b border-neutral-200">
                 <tr>
@@ -240,12 +269,20 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
                 {batches.map((batch, idx) => (
                   <React.Fragment key={batch.batchId}>
                     {/* Main Row */}
-                    <tr className="border-b border-neutral-200 hover:bg-neutral-50 even:bg-neutral-50">
+                    <tr
+                      onClick={(e) => handleRowClick(batch.batchId, e)}
+                      className={`border-b border-neutral-200 cursor-pointer select-none ${
+                        selectedBatches.includes(batch.batchId)
+                          ? 'bg-blue-100'
+                          : 'hover:bg-neutral-50 even:bg-neutral-50'
+                      }`}
+                    >
                       <td className="px-4 py-3">
                         <input
                           type="checkbox"
                           checked={selectedBatches.includes(batch.batchId)}
                           onChange={() => toggleBatchSelect(batch.batchId)}
+                          onClick={(e) => e.stopPropagation()}
                           className="cursor-pointer"
                         />
                       </td>
@@ -266,7 +303,10 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button
-                          onClick={() => toggleBatchExpand(batch)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleBatchExpand(batch);
+                          }}
                           className="text-blue-600 hover:text-blue-900 font-semibold text-sm"
                         >
                           {expandedBatches.includes(batch.batchId) ? '▼' : '▶'}
@@ -282,7 +322,7 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
                             <table className="w-full border border-neutral-300">
                               <thead className="bg-neutral-200">
                                 <tr>
-                                  {COLUMNS.map(col => (
+                                  {columnsFor(batch.details).map(col => (
                                     <th
                                       key={col}
                                       className="px-2 py-1 text-left font-semibold text-neutral-900 whitespace-nowrap"
@@ -295,7 +335,7 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
                               <tbody>
                                 {batch.details.map((row: any, rowIdx: number) => (
                                   <tr key={rowIdx} className="border-t border-neutral-300 hover:bg-neutral-100">
-                                    {COLUMNS.map(col => (
+                                    {columnsFor(batch.details!).map(col => (
                                       <td key={col} className="px-2 py-1 text-neutral-700 font-mono whitespace-nowrap">
                                         {row[col] !== undefined && row[col] !== null
                                           ? String(row[col])
@@ -318,18 +358,27 @@ export default function StagedBatchesPanel({ onBackToUpload }: StagedBatchesPane
 
           {/* Action Buttons */}
           <div className="flex gap-3 justify-end">
+            {onBackToUpload && (
+              <button
+                onClick={onBackToUpload}
+                className="px-4 py-2 border border-neutral-300 rounded font-medium text-sm text-neutral-700 hover:bg-neutral-50"
+              >
+                Back to Upload
+              </button>
+            )}
             <button
-              onClick={onBackToUpload}
-              className="px-4 py-2 border border-neutral-300 rounded font-medium text-sm text-neutral-700 hover:bg-neutral-50"
+              onClick={handleDeleteSelected}
+              disabled={selectedBatches.length === 0 || isLoading}
+              className="px-4 py-2 border border-red-300 text-red-700 rounded font-medium text-sm hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Back to Upload
+              {`Delete Selected (${selectedBatches.length})`}
             </button>
             <button
               onClick={handleApproveClick}
               disabled={selectedBatches.length === 0 || isLoading}
               className="px-4 py-2 bg-green-600 text-white rounded font-medium text-sm hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isLoading ? 'Approving...' : `Approve Selected (${selectedBatches.length})`}
+              {isLoading ? 'Uploading...' : `Upload Selected (${selectedBatches.length})`}
             </button>
           </div>
         </>
