@@ -100,20 +100,17 @@ export default function SearchCriteriaPanel({
   const selectedCategoryIds = new Set(selectedCategories.map((c) => c.id));
   const realAvailableCategories = availableCategories.filter((c) => !selectedCategoryIds.has(c.id));
 
-  const handleAddCategory = (category: DisplayCategory) => {
-    setSelectedCategories([...selectedCategories, category]);
+  const handleAddCategories = (items: { id: string | number }[]) => {
+    const ids = new Set(items.map((i) => i.id));
+    setSelectedCategories([
+      ...selectedCategories,
+      ...realAvailableCategories.filter((c) => ids.has(c.id)),
+    ]);
   };
 
-  const handleRemoveCategory = (category: DisplayCategory) => {
-    setSelectedCategories(selectedCategories.filter((c) => c.id !== category.id));
-  };
-
-  const handleAddAllCategories = () => {
-    setSelectedCategories([...selectedCategories, ...realAvailableCategories]);
-  };
-
-  const handleRemoveAllCategories = () => {
-    setSelectedCategories([]);
+  const handleRemoveCategories = (items: { id: string | number }[]) => {
+    const ids = new Set(items.map((i) => i.id));
+    setSelectedCategories(selectedCategories.filter((c) => !ids.has(c.id)));
   };
 
   // Check if ANY filter has content
@@ -221,15 +218,8 @@ export default function SearchCriteriaPanel({
               order: c.displayOrder,
               description: `${c.code} - ${c.label}`,
             }))}
-            onAdd={(item) => {
-              const category = realAvailableCategories.find((c) => c.code === item.id);
-              if (category) handleAddCategory(category);
-            }}
-            onRemove={(item) => {
-              handleRemoveCategory(selectedCategories.find((c) => c.code === item.id)!);
-            }}
-            onAddAll={handleAddAllCategories}
-            onRemoveAll={handleRemoveAllCategories}
+            onAddMany={handleAddCategories}
+            onRemoveMany={handleRemoveCategories}
             loading={isLoading}
           />
         </div>

@@ -45,20 +45,14 @@ export default function MasterSeasonSelector({
   const selectedIds = new Set(selectedSeasons.map((s) => s.id));
   const realAvailableSeasons = availableSeasons.filter((s) => !selectedIds.has(s.id));
 
-  const handleAdd = (season: Season) => {
-    onSelectionChange([...selectedSeasons, season]);
+  const handleAddMany = (items: { id: string | number }[]) => {
+    const ids = new Set(items.map((i) => i.id));
+    onSelectionChange([...selectedSeasons, ...realAvailableSeasons.filter((s) => ids.has(s.id))]);
   };
 
-  const handleRemove = (season: Season) => {
-    onSelectionChange(selectedSeasons.filter((s) => s.id !== season.id));
-  };
-
-  const handleAddAll = () => {
-    onSelectionChange([...selectedSeasons, ...realAvailableSeasons]);
-  };
-
-  const handleRemoveAll = () => {
-    onSelectionChange([]);
+  const handleRemoveMany = (items: { id: string | number }[]) => {
+    const ids = new Set(items.map((i) => i.id));
+    onSelectionChange(selectedSeasons.filter((s) => !ids.has(s.id)));
   };
 
   if (error) {
@@ -74,10 +68,8 @@ export default function MasterSeasonSelector({
       label="Master Pricing Seasons"
       availableItems={realAvailableSeasons}
       selectedItems={selectedSeasons}
-      onAdd={handleAdd}
-      onRemove={handleRemove}
-      onAddAll={handleAddAll}
-      onRemoveAll={handleRemoveAll}
+      onAddMany={handleAddMany}
+      onRemoveMany={handleRemoveMany}
       loading={loading}
     />
   );

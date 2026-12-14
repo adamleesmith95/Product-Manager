@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Button from './Button';
 
 interface ListItem {
   id: string | number;
@@ -11,101 +10,75 @@ interface DualListSelectorProps {
   label: string;
   availableItems: ListItem[];
   selectedItems: ListItem[];
-  onAdd: (item: ListItem) => void;
-  onRemove: (item: ListItem) => void;
-  onAddAll?: () => void;
-  onRemoveAll?: () => void;
+  onAddMany: (items: ListItem[]) => void;
+  onRemoveMany: (items: ListItem[]) => void;
   loading?: boolean;
+}
+
+type Highlight = { ids: Set<string | number>; anchor: number | null };
+
+const emptyHighlight = (): Highlight => ({ ids: new Set(), anchor: null });
+
+// Windows-style selection: click = single, Ctrl = toggle, Shift = range from anchor.
+function nextHighlight(
+  prev: Highlight,
+  items: ListItem[],
+  index: number,
+  e: React.MouseEvent
+): Highlight {
+  const item = items[index];
+
+  if (e.shiftKey && prev.anchor !== null) {
+    const start = Math.min(prev.anchor, index);
+    const end = Math.max(prev.anchor, index);
+    const range = items.slice(start, end + 1).map((i) => i.id);
+    const ids = e.ctrlKey || e.metaKey ? new Set([...prev.ids, ...range]) : new Set(range);
+    return { ids, anchor: prev.anchor };
+  }
+
+  if (e.ctrlKey || e.metaKey) {
+    const ids = new Set(prev.ids);
+    if (ids.has(item.id)) ids.delete(item.id);
+    else ids.add(item.id);
+    return { ids, anchor: index };
+  }
+
+  return { ids: new Set([item.id]), anchor: index };
 }
 
 export default function DualListSelector({
   label,
   availableItems,
   selectedItems,
-  onAdd,
-  onRemove,
-  onAddAll,
-  onRemoveAll,
+  onAddMany,
+  onRemoveMany,
   loading = false,
 }: DualListSelectorProps) {
-  const [lastSelectedAvailableIndex, setLastSelectedAvailableIndex] = useState<number | null>(null);
-  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
-  const [focusedAvailableIndex, setFocusedAvailableIndex] = useState<number | null>(null);
-  const [focusedSelectedIndex, setFocusedSelectedIndex] = useState<number | null>(null);
+  const [availableHighlight, setAvailableHighlight] = useState<Highlight>(emptyHighlight);
+  const [selectedHighlight, setSelectedHighlight] = useState<Highlight>(emptyHighlight);
 
-  const handleAvailableItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
+  const handleAvailableClick = (index: number, e: React.MouseEvent) => {
     e.preventDefault();
-
-    // Single click (no modifiers): just focus the item, don't add it
-    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      setFocusedAvailableIndex(index);
-      setLastSelectedAvailableIndex(index);
-      return;
-    }
-
-    // Ctrl/Cmd + Click: Add or remove from selection
-    if (e.ctrlKey || e.metaKey) {
-      const isSelected = selectedItems.some((s) => s.id === item.id);
-      if (isSelected) {
-        onRemove(item);
-      } else {
-        onAdd(item);
-      }
-      setFocusedAvailableIndex(index);
-      setLastSelectedAvailableIndex(index);
-      return;
-    }
-
-    // Shift + Click: Range select (add all items in range)
-    if (e.shiftKey && lastSelectedAvailableIndex !== null) {
-      const start = Math.min(lastSelectedAvailableIndex, index);
-      const end = Math.max(lastSelectedAvailableIndex, index);
-      
-      for (let i = start; i <= end; i++) {
-        if (i < availableItems.length) {
-          const rangeItem = availableItems[i];
-          const isSelected = selectedItems.some((s) => s.id === rangeItem.id);
-          if (!isSelected) {
-            onAdd(rangeItem);
-          }
-        }
-      }
-      setFocusedAvailableIndex(index);
-      setLastSelectedAvailableIndex(index);
-    }
+    setAvailableHighlight((prev) => nextHighlight(prev, availableItems, index, e));
   };
 
-  const handleSelectedItemClick = (item: ListItem, index: number, e: React.MouseEvent) => {
+  const handleSelectedClick = (index: number, e: React.MouseEvent) => {
     e.preventDefault();
+    setSelectedHighlight((prev) => nextHighlight(prev, selectedItems, index, e));
+  };
 
-    // Single click (no modifiers): just focus the item, don't remove it
-    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      setFocusedSelectedIndex(index);
-      setLastSelectedIndex(index);
-      return;
-    }
+  const moveRight = () => {
+    const items = availableItems.filter((i) => availableHighlight.ids.has(i.id));
+    if (items.length === 0) return;
+    onAddMany(items);
+    setAvailableHighlight(emptyHighlight());
+  };
 
-    // Ctrl/Cmd + Click: Remove from selection
-    if (e.ctrlKey || e.metaKey) {
-      onRemove(item);
-      setFocusedSelectedIndex(index);
-      setLastSelectedIndex(index);
-      return;
-    }
-
-    // Shift + Click: Range select (remove all items in range)
-    if (e.shiftKey && lastSelectedIndex !== null) {
-      const start = Math.min(lastSelectedIndex, index);
-      const end = Math.max(lastSelectedIndex, index);
-      
-      for (let i = start; i <= end; i++) {
-        if (i < selectedItems.length) {
-          onRemove(selectedItems[i]);
-        }
-      }
-      setFocusedSelectedIndex(index);
-      setLastSelectedIndex(index);
-    }
+  const moveLeft = () => {
+    const items = selectedItems.filter((i) => selectedHighlight.ids.has(i.id));
+    if (items.length === 0) return;
+    onRemoveMany(items);
+    setSelectedHighlight(emptyHighlight());
   };
 
   return (
@@ -115,17 +88,8 @@ export default function DualListSelector({
       <div className="flex gap-2 flex-1 min-h-0">
         {/* Available Items Column */}
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="shrink-0 flex items-center justify-between mb-1">
+          <div className="shrink-0 mb-1">
             <span className="text-xs text-neutral-600">Available ({availableItems.length})</span>
-            {onAddAll && (
-              <button
-                onClick={onAddAll}
-                disabled={loading || availableItems.length === 0}
-                className="text-xs text-blue-600 hover:text-blue-700 disabled:text-neutral-400"
-              >
-                Select All
-              </button>
-            )}
           </div>
           <div className="flex-1 min-h-0 border border-neutral-200 rounded bg-neutral-50 p-2 overflow-y-auto">
             {availableItems.length === 0 ? (
@@ -135,12 +99,12 @@ export default function DualListSelector({
                 {availableItems.map((item, index) => (
                   <button
                     key={item.id}
-                    onClick={(e) => handleAvailableItemClick(item, index, e)}
+                    onClick={(e) => handleAvailableClick(index, e)}
                     disabled={loading}
-                    className={`w-full text-left text-xs p-2 rounded bg-white disabled:opacity-50 transition-colors ${
-                      focusedAvailableIndex === index
-                        ? 'border-2 border-blue-400 bg-blue-50'
-                        : 'border border-transparent hover:border-blue-300 hover:bg-blue-50'
+                    className={`w-full text-left text-xs p-2 rounded select-none disabled:opacity-50 transition-colors ${
+                      availableHighlight.ids.has(item.id)
+                        ? 'border border-blue-500 bg-blue-200'
+                        : 'bg-white border border-transparent hover:border-blue-300 hover:bg-blue-50'
                     }`}
                   >
                     <div className="font-medium text-blue-600">{item.id}</div>
@@ -155,36 +119,27 @@ export default function DualListSelector({
         {/* Arrow Buttons */}
         <div className="shrink-0 flex flex-col items-center justify-center gap-2 py-2">
           <button
-            onClick={onAddAll}
-            disabled={loading || availableItems.length === 0}
+            onClick={moveRight}
+            disabled={loading}
             className="p-2 text-sm font-semibold text-blue-600 hover:bg-blue-100 disabled:text-neutral-400 disabled:bg-transparent rounded transition-colors"
-            title="Select All"
+            title="Move highlighted items to Selected"
           >
-            »
+            &rsaquo;
           </button>
           <button
-            onClick={onRemoveAll}
-            disabled={loading || selectedItems.length === 0}
+            onClick={moveLeft}
+            disabled={loading}
             className="p-2 text-sm font-semibold text-blue-600 hover:bg-blue-100 disabled:text-neutral-400 disabled:bg-transparent rounded transition-colors"
-            title="Deselect All"
+            title="Move highlighted items back to Available"
           >
-            «
+            &lsaquo;
           </button>
         </div>
 
         {/* Selected Items Column */}
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="shrink-0 flex items-center justify-between mb-1">
+          <div className="shrink-0 mb-1">
             <span className="text-xs text-neutral-600">Selected ({selectedItems.length})</span>
-            {onRemoveAll && (
-              <button
-                onClick={onRemoveAll}
-                disabled={loading || selectedItems.length === 0}
-                className="text-xs text-blue-600 hover:text-blue-700 disabled:text-neutral-400"
-              >
-                Clear All
-              </button>
-            )}
           </div>
           <div className="flex-1 min-h-0 border border-neutral-200 rounded bg-blue-50 p-2 overflow-y-auto">
             {selectedItems.length === 0 ? (
@@ -194,12 +149,12 @@ export default function DualListSelector({
                 {selectedItems.map((item, index) => (
                   <button
                     key={item.id}
-                    onClick={(e) => handleSelectedItemClick(item, index, e)}
+                    onClick={(e) => handleSelectedClick(index, e)}
                     disabled={loading}
-                    className={`w-full text-left text-xs p-2 rounded disabled:opacity-50 transition-colors ${
-                      focusedSelectedIndex === index
-                        ? 'border-2 border-blue-500 bg-blue-200'
-                        : 'bg-blue-100 hover:bg-blue-150 border border-blue-300 hover:border-blue-400'
+                    className={`w-full text-left text-xs p-2 rounded select-none disabled:opacity-50 transition-colors ${
+                      selectedHighlight.ids.has(item.id)
+                        ? 'border border-blue-600 bg-blue-300'
+                        : 'bg-blue-100 hover:bg-blue-200 border border-blue-300'
                     }`}
                   >
                     <div className="font-medium text-blue-700">{item.id}</div>
