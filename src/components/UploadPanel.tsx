@@ -102,16 +102,6 @@ export default function UploadPanel({ onFileSelect, isLoading, currentDb }: Uplo
           <li>Must have pricing data for one or more pricing types (Season, Date-range, Season+Location, Date+Location)</li>
         </ul>
       </div>
-
-      {/* Database Info */}
-      <div className="bg-blue-50 border border-blue-200 rounded p-4">
-        <p className="text-xs text-blue-900">
-          <strong>Import Target:</strong> <span className="font-mono">{currentDb || '...'}</span>
-        </p>
-        <p className="text-xs text-blue-700 mt-2">
-          Records will be staged in the "{currentDb}" database. To import to a different database, switch using the selector in the bottom-left corner of the page.
-        </p>
-      </div>
     </div>
   );
 }
