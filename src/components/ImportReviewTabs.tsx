@@ -14,6 +14,7 @@ interface ImportReviewTabsProps {
   refreshKey: number;
   activeTab: ReviewTab;
   onTabChange: (tab: ReviewTab) => void;
+  onSelectionChange?: (selected: { batchId: string; type: string }[]) => void;
 }
 
 export type ReviewTab = 'errors' | 'warnings' | 'staged';
@@ -60,6 +61,7 @@ export default function ImportReviewTabs({
   refreshKey,
   activeTab,
   onTabChange,
+  onSelectionChange,
 }: ImportReviewTabsProps) {
   const tabClass = (tab: ReviewTab) =>
     `px-4 py-2 text-sm font-medium border border-b-0 rounded-t transition ${
@@ -89,7 +91,9 @@ export default function ImportReviewTabs({
         {activeTab === 'warnings' && (
           <IssueTable issues={warnings} columnLabels={columnLabels} emptyText="No warnings found" />
         )}
-        {activeTab === 'staged' && <StagedBatchesPanel embedded refreshKey={refreshKey} />}
+        <div className={activeTab === 'staged' ? '' : 'hidden'}>
+          <StagedBatchesPanel embedded refreshKey={refreshKey} onSelectionChange={onSelectionChange} />
+        </div>
       </div>
     </div>
   );

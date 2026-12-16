@@ -82,12 +82,20 @@ const STAGING_DEFS = {
   },
 };
 
-// Columns returned to the Staged Batches detail view, per type.
+// Columns returned to the Staged Batches views, per type. The location-season table's
+// misspelled allocation columns are aliased to the standard names.
+const ALLOC = ['price_allocation_ind', 'discount_allocation_ind', 'commission_allocation_ind'];
+const LOC_SEASON_ALLOC_SELECT = [
+  'price_allocation_ind',
+  'discount_allocationInd AS discount_allocation_ind',
+  'commision_allocation_ind AS commission_allocation_ind',
+];
+const DETAIL_HEAD = ['product_header_code', 'product_header_description', 'display_order', 'display_category', 'product_code', 'product_description'];
 const DETAIL_COLUMNS = {
-  S: ['product_header_code', 'product_header_description', 'display_order', 'display_category', 'product_code', 'product_description', 'master_season_description', 'season_code', 'season_description', 'price', 'product_header_active_ind'],
-  D: ['product_header_code', 'product_header_description', 'display_order', 'display_category', 'product_code', 'product_description', 'effective_date', 'expiration_date', 'price', 'product_header_active_ind'],
-  LS: ['product_header_code', 'product_header_description', 'display_order', 'display_category', 'product_code', 'product_description', 'master_season_description', 'season_code', 'season_description', 'location_code', 'location_description', 'price', 'product_header_active_ind'],
-  LD: ['product_header_code', 'product_header_description', 'display_order', 'display_category', 'product_code', 'product_description', 'effective_date', 'expiration_date', 'location_code', 'location_description', 'price', 'product_header_active_ind'],
+  S: [...DETAIL_HEAD, 'master_season_description', 'season_code', 'season_description', 'price', 'product_header_active_ind', ...ALLOC],
+  D: [...DETAIL_HEAD, 'effective_date', 'expiration_date', 'price', 'product_header_active_ind', ...ALLOC],
+  LS: [...DETAIL_HEAD, 'master_season_description', 'season_code', 'season_description', 'location_code', 'location_description', 'price', 'product_header_active_ind', ...LOC_SEASON_ALLOC_SELECT],
+  LD: [...DETAIL_HEAD, 'effective_date', 'expiration_date', 'location_code', 'location_description', 'price', 'product_header_active_ind', ...ALLOC],
 };
 
 /**

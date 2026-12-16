@@ -1,10 +1,40 @@
 import React, { useState, useEffect, useRef } from 'react';
 import UploadPanel from '../components/UploadPanel';
-import ConfirmationDialog from '../components/ConfirmationDialog';
 import ImportReviewTabs, { ImportIssue, ReviewTab } from '../components/ImportReviewTabs';
 
 type TypeBreakdown = Record<string, number>;
-type PreviewColumn = { key: string; label: string };
+type SelectedBatch = { batchId: string; type: string };
+
+// Staging-table column -> label used by the original UploadTool grid, in display order.
+const GRID_COLUMNS: { key: string; label: string }[] = [
+  { key: 'product_header_code', label: 'PHC' },
+  { key: 'product_header_description', label: 'PHC Description' },
+  { key: 'display_order', label: 'Display Order' },
+  { key: 'display_category', label: 'Display Category' },
+  { key: 'product_code', label: 'Component' },
+  { key: 'product_description', label: 'Component Description' },
+  { key: 'effective_date', label: 'Effective Date' },
+  { key: 'expiration_date', label: 'Expiration Date' },
+  { key: 'master_season_description', label: 'Master Season' },
+  { key: 'season_code', label: 'Season Code' },
+  { key: 'season_description', label: 'Season Description' },
+  { key: 'location_code', label: 'Location Code' },
+  { key: 'location_description', label: 'Location Description' },
+  { key: 'price', label: 'Price' },
+  { key: 'product_header_active_ind', label: 'Active Indicator' },
+  { key: 'price_allocation_ind', label: 'Price Allocation Indicator' },
+  { key: 'discount_allocation_ind', label: 'Discount Allocation Indicator' },
+  { key: 'commission_allocation_ind', label: 'Commission Allocation Indicator' },
+];
+
+const DATE_KEYS = new Set(['effective_date', 'expiration_date']);
+
+const formatCell = (key: string, value: unknown) => {
+  if (value === undefined || value === null) return '';
+  const text = String(value);
+  const iso = DATE_KEYS.has(key) ? text.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+  return iso ? `${iso[2]}/${iso[3]}/${iso[1]}` : text;
+};
 
 type ValidationResults = {
   valid: boolean;
@@ -36,13 +66,12 @@ export default function UploadToolImport() {
   const [currentDb, setCurrentDb] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<ValidationResults | null>(null);
-  const [columns, setColumns] = useState<PreviewColumn[]>([]);
   const [columnLabels, setColumnLabels] = useState<Record<string, string>>({});
-  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [selectedBatches, setSelectedBatches] = useState<SelectedBatch[]>([]);
+  const [batchRows, setBatchRows] = useState<Record<string, unknown>[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showConfirmation, setShowConfirmation] = useState(false);
   const [activeTab, setActiveTab] = useState<ReviewTab>('staged');
   const [refreshKey, setRefreshKey] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,11 +83,39 @@ export default function UploadToolImport() {
       .catch((err) => console.error('Failed to fetch current DB:', err));
   }, []);
 
+  const selectedKey = selectedBatches.map((b) => b.batchId).join(',');
+
+  // Top grid follows whichever staged batch rows are selected
+  useEffect(() => {
+    if (selectedBatches.length === 0) {
+      setBatchRows([]);
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all(
+      selectedBatches.map((b) =>
+        fetch(`/api/upload-tool/import/batch/${b.batchId}?type=${b.type}`).then((r) => r.json())
+      )
+    )
+      .then((results) => {
+        if (cancelled) return;
+        setBatchRows(results.flatMap((res) => (res.success ? res.rows : [])));
+      })
+      .catch((err) => console.error('Failed to load batch rows:', err));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedKey]);
+
+  const gridColumns = GRID_COLUMNS.filter(({ key }) =>
+    batchRows.some((row) => row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '')
+  );
+
   const clearFile = () => {
     setFile(null);
     setValidation(null);
-    setColumns([]);
-    setRows([]);
   };
 
   const handleFileSelect = async (selectedFile: File) => {
@@ -73,10 +130,16 @@ export default function UploadToolImport() {
 
       setFile(selectedFile);
       setValidation(results);
-      setColumns(preview.columns);
       setColumnLabels(preview.columnLabels);
-      setRows(preview.preview);
       setActiveTab(results.errorCount > 0 ? 'errors' : results.warningCount > 0 ? 'warnings' : 'staged');
+
+      // Valid files are staged immediately; files with errors are not
+      if (results.valid) {
+        await postFile('/api/upload-tool/import/stage', selectedFile);
+        setNotice(`Staged ${results.recordCount} records from ${selectedFile.name}.`);
+        setRefreshKey((k) => k + 1);
+        setActiveTab('staged');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -84,26 +147,6 @@ export default function UploadToolImport() {
     }
   };
 
-  const handleConfirmUpload = async () => {
-    if (!file) return;
-    setShowConfirmation(false);
-    setError(null);
-    setIsLoading(true);
-
-    try {
-      await postFile('/api/upload-tool/import/stage', file);
-      setNotice(`Staged ${validation?.recordCount ?? 0} records from ${file.name}.`);
-      clearFile();
-      setRefreshKey((k) => k + 1);
-      setActiveTab('staged');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Staging failed');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const canUpload = !!file && !!validation?.valid && !isLoading;
   const typeBreakdown = validation?.typeBreakdown ?? {};
 
   return (
@@ -175,9 +218,9 @@ export default function UploadToolImport() {
         </div>
       )}
 
-      {/* File contents grid */}
+      {/* Rows of the selected staged batch(es) */}
       <div className="flex-[3] min-h-0 overflow-auto border border-neutral-300 rounded bg-white">
-        {!file ? (
+        {selectedBatches.length === 0 ? (
           <div className="p-4">
             <UploadPanel onFileSelect={handleFileSelect} isLoading={isLoading} currentDb={currentDb} />
           </div>
@@ -186,7 +229,7 @@ export default function UploadToolImport() {
             <thead className="bg-neutral-100 sticky top-0 z-10">
               <tr>
                 <th className="px-2 py-2 w-10 border-b border-r border-neutral-300" />
-                {columns.map((col) => (
+                {gridColumns.map((col) => (
                   <th
                     key={col.key}
                     className="text-left px-3 py-2 font-semibold text-neutral-900 whitespace-nowrap border-b border-r border-neutral-300"
@@ -197,15 +240,15 @@ export default function UploadToolImport() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => (
+              {batchRows.map((row, idx) => (
                 <tr key={idx} className="hover:bg-blue-50">
                   <td className="px-2 py-1.5 text-neutral-500 border-b border-r border-neutral-200">{idx + 1}</td>
-                  {columns.map((col) => (
+                  {gridColumns.map((col) => (
                     <td
                       key={col.key}
                       className="px-3 py-1.5 text-neutral-800 whitespace-nowrap border-b border-r border-neutral-200"
                     >
-                      {row[col.key] !== undefined && row[col.key] !== null ? String(row[col.key]) : ''}
+                      {formatCell(col.key, row[col.key])}
                     </td>
                   ))}
                 </tr>
@@ -224,28 +267,9 @@ export default function UploadToolImport() {
           refreshKey={refreshKey}
           activeTab={activeTab}
           onTabChange={setActiveTab}
+          onSelectionChange={setSelectedBatches}
         />
       </div>
-
-      <div className="shrink-0 flex justify-end">
-        <button
-          onClick={() => setShowConfirmation(true)}
-          disabled={!canUpload}
-          className="px-8 py-2 bg-blue-600 text-white rounded font-medium text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isLoading ? 'Working...' : 'Stage'}
-        </button>
-      </div>
-
-      {showConfirmation && validation && (
-        <ConfirmationDialog
-          typeBreakdown={typeBreakdown}
-          recordTotal={Object.values(typeBreakdown).reduce((a, b) => a + b, 0)}
-          onConfirm={handleConfirmUpload}
-          onCancel={() => setShowConfirmation(false)}
-          isLoading={isLoading}
-        />
-      )}
     </div>
   );
 }

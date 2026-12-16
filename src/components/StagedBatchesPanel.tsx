@@ -9,31 +9,38 @@ interface Batch {
   type: string;
   typeDisplay: string;
   recordCount: number;
-  details?: any[];
 }
 
 interface StagedBatchesPanelProps {
   onBackToUpload?: () => void;
   embedded?: boolean;
   refreshKey?: number;
+  onSelectionChange?: (selected: { batchId: string; type: string }[]) => void;
 }
 
-export default function StagedBatchesPanel({ onBackToUpload, embedded = false, refreshKey = 0 }: StagedBatchesPanelProps) {
+export default function StagedBatchesPanel({ onBackToUpload, embedded = false, refreshKey = 0, onSelectionChange }: StagedBatchesPanelProps) {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selectedBatches, setSelectedBatches] = useState<string[]>([]);
-  const [expandedBatches, setExpandedBatches] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showApprovalConfirm, setShowApprovalConfirm] = useState(false);
   const [showApprovalSuccess, setShowApprovalSuccess] = useState(false);
   const [approvedBatches, setApprovedBatches] = useState<Batch[]>([]);
 
-  // Fetch pending batches on mount and whenever the parent signals new staging
+  // Fetch pending batches on mount; after new staging (refreshKey > 0) also select the top batch
   useEffect(() => {
-    fetchBatches();
+    fetchBatches(refreshKey > 0);
   }, [refreshKey]);
 
-  const fetchBatches = async () => {
+  useEffect(() => {
+    onSelectionChange?.(
+      batches
+        .filter((b) => selectedBatches.includes(b.batchId))
+        .map((b) => ({ batchId: b.batchId, type: b.type }))
+    );
+  }, [batches, selectedBatches]);
+
+  const fetchBatches = async (selectTop = false) => {
     setIsLoading(true);
     setError(null);
 
@@ -46,6 +53,9 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
       }
 
       setBatches(data.batches);
+      if (selectTop && data.batches.length > 0) {
+        setSelectedBatches([data.batches[0].batchId]);
+      }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Error fetching batches';
       setError(errorMsg);
@@ -99,44 +109,6 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
     }
   };
 
-  const toggleBatchExpand = async (batch: Batch) => {
-    if (expandedBatches.includes(batch.batchId)) {
-      setExpandedBatches(prev => prev.filter(id => id !== batch.batchId));
-      return;
-    }
-
-    // Fetch detail rows if not already loaded
-    if (!batch.details) {
-      try {
-        const res = await fetch(
-          `/api/upload-tool/import/batch/${batch.batchId}?type=${batch.type}`
-        );
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          throw new Error(data.error || 'Failed to fetch batch details');
-        }
-
-        // Update batch with details
-        const updatedBatches = batches.map(b =>
-          b.batchId === batch.batchId ? { ...b, details: data.rows } : b
-        );
-        setBatches(updatedBatches);
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : 'Error fetching details';
-        console.error('[StagedBatchesPanel] Error:', errorMsg);
-        setError(errorMsg);
-        return;
-      }
-    }
-
-    setExpandedBatches(prev =>
-      prev.includes(batch.batchId)
-        ? prev.filter(id => id !== batch.batchId)
-        : [...prev, batch.batchId]
-    );
-  };
-
   const handleApproveClick = () => {
     setShowApprovalConfirm(true);
   };
@@ -187,8 +159,6 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleString();
   };
-
-  const columnsFor = (rows: any[]) => Object.keys(rows[0] ?? {});
 
   return (
     <div className={embedded ? 'space-y-4' : 'bg-white border border-neutral-200 rounded p-6 space-y-6'}>
@@ -262,7 +232,6 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
                   <th className="px-4 py-3 text-left font-semibold text-neutral-900">Updated</th>
                   <th className="px-4 py-3 text-left font-semibold text-neutral-900">Type</th>
                   <th className="px-4 py-3 text-right font-semibold text-neutral-900">Records</th>
-                  <th className="px-4 py-3 w-10"></th>
                 </tr>
               </thead>
               <tbody>
@@ -301,55 +270,7 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
                       <td className="px-4 py-3 text-right font-semibold text-neutral-900">
                         {batch.recordCount.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleBatchExpand(batch);
-                          }}
-                          className="text-blue-600 hover:text-blue-900 font-semibold text-sm"
-                        >
-                          {expandedBatches.includes(batch.batchId) ? '▼' : '▶'}
-                        </button>
-                      </td>
                     </tr>
-
-                    {/* Detail Rows */}
-                    {expandedBatches.includes(batch.batchId) && batch.details && (
-                      <tr className="border-b border-neutral-200 bg-neutral-50">
-                        <td colSpan={7} className="p-4">
-                          <div className="text-xs overflow-x-auto">
-                            <table className="w-full border border-neutral-300">
-                              <thead className="bg-neutral-200">
-                                <tr>
-                                  {columnsFor(batch.details).map(col => (
-                                    <th
-                                      key={col}
-                                      className="px-2 py-1 text-left font-semibold text-neutral-900 whitespace-nowrap"
-                                    >
-                                      {col}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {batch.details.map((row: any, rowIdx: number) => (
-                                  <tr key={rowIdx} className="border-t border-neutral-300 hover:bg-neutral-100">
-                                    {columnsFor(batch.details!).map(col => (
-                                      <td key={col} className="px-2 py-1 text-neutral-700 font-mono whitespace-nowrap">
-                                        {row[col] !== undefined && row[col] !== null
-                                          ? String(row[col])
-                                          : '—'}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
                   </React.Fragment>
                 ))}
               </tbody>
@@ -371,14 +292,14 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
               disabled={selectedBatches.length === 0 || isLoading}
               className="px-4 py-2 border border-red-300 text-red-700 rounded font-medium text-sm hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {`Delete Selected (${selectedBatches.length})`}
+              {`Delete (${selectedBatches.length})`}
             </button>
             <button
               onClick={handleApproveClick}
               disabled={selectedBatches.length === 0 || isLoading}
               className="px-4 py-2 bg-green-600 text-white rounded font-medium text-sm hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isLoading ? 'Uploading...' : `Upload Selected (${selectedBatches.length})`}
+              {isLoading ? 'Uploading...' : `Upload (${selectedBatches.length})`}
             </button>
           </div>
         </>
