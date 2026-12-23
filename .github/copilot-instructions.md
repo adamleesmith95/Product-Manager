@@ -12,12 +12,18 @@ Web port of the VB6 Product Manager (`ProductManager.exe`) to React + TypeScript
 - Use Jest for unit/component tests focused on behavior and regressions.
 
 ## VB6 reference (required for new or changed modules)
+Before writing code for a new tab or module, in this order:
+1. Check for its screenshot; if missing, ask for it and wait.
+2. Review the reference sources below.
+3. Follow the SQL reference section, then generate, stating anything that could not be confirmed.
+
 - VB6 decides fields, behavior and validation. The webapp decides styling, structure and components.
 - Reference sources: `C:\Program Files (x86)\RTP5\Product Manager` (installed app, bulk attribute `.docx` files, QA `.sql` files) and the ProdMgr setup share (ask for its path).
 - `ProductManager.exe` is compiled VB6, so screen layout cannot be read from it. Check `.github/reference/screenshots/<Module>/<Tab>.png`; if the screen is missing, ask for a screenshot instead of guessing.
 - Use screenshots for fields and flow only, not for styling. Do not commit them.
 
 ## UI consistency
+- The Upload Tool is exempt: it is a separate app with its own layout, so don't restructure or restyle it to match the other modules.
 - Model new modules on Manage Products for Sale, Manage Product Components, Manage Display Category and Manage Display Category Group.
 - Reuse before creating: `Modal`, `ModalTabButton`, `ModalSessionProvider`, `DualPane`, `DataTable`, `PaneSearchBar`, `RowContextMenu`, `BrowserModal`, `useModalCachedFetch`, `useLookup`, `useFormSeed`.
 - Form fields: `LabeledInput`, `LabeledSelect`, `LabeledDateInput`, `CheckRow`.
