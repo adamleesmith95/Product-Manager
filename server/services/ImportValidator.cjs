@@ -374,7 +374,7 @@ class ImportValidator {
 
       const phcCode = String(row.product_header_code).trim();
       const componentCode = String(row.product_component_code).trim();
-      const key = `${phcCode}|${componentCode}`;
+      const key = `${phcCode}|${componentCode}|${String(row.location_code ?? '').trim()}`;
 
       if (!groupedByPhcComponent[key]) {
         groupedByPhcComponent[key] = [];
