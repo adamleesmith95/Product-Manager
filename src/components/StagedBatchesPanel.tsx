@@ -11,6 +11,8 @@ interface Batch {
   recordCount: number;
 }
 
+type ApprovedBatch = { batchId: string; typeDisplay: string; recordsCopied: number };
+
 interface StagedBatchesPanelProps {
   onBackToUpload?: () => void;
   embedded?: boolean;
@@ -25,7 +27,7 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
   const [error, setError] = useState<string | null>(null);
   const [showApprovalConfirm, setShowApprovalConfirm] = useState(false);
   const [showApprovalSuccess, setShowApprovalSuccess] = useState(false);
-  const [approvedBatches, setApprovedBatches] = useState<Batch[]>([]);
+  const [approvedBatches, setApprovedBatches] = useState<ApprovedBatch[]>([]);
 
   // Fetch pending batches on mount; after new staging (refreshKey > 0) also select the top batch
   useEffect(() => {
