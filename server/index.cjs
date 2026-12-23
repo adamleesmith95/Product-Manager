@@ -29,6 +29,7 @@ app.use('/api', productsRoutes);
 app.use('/api', displayCategoriesRoutes);
 app.use('/api/display-groups', displayGroupsRoutes);
 app.use('/api', lookupProductsRoutes);
+app.use('/api', require('./routes/productTables/accounting.cjs'));
 
 /** DB server selector */
 app.get('/api/db-server', (_req, res) => {

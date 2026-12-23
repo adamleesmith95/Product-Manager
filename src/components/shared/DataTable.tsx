@@ -25,8 +25,9 @@ type DataTableProps<T> = {
   rows?: T[];              // add optional compatibility prop
   rowKey: keyof T;
   storageKey: string;
-  onRowClick?: (row: T) => void;
+  onRowClick?: (row: T, e: React.MouseEvent<HTMLTableRowElement>) => void;
   onRowDoubleClick?: (row: T) => void;
+  selectedRowKeys?: ReadonlyArray<string>;
   onRowContextMenu?: (row: T, e: React.MouseEvent<HTMLTableRowElement>) => void;
   selectedRowKey?: string | number | null;
   emptyMessage?: string;
@@ -42,6 +43,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     rowKey,
     storageKey,
     selectedRowKey,
+    selectedRowKeys,
     onRowClick,
     onRowDoubleClick,
     onRowContextMenu,
@@ -198,8 +200,8 @@ const resolvedRowKey = String(row[rowKey] ?? idx);
             id={storageKey + '-row-' + resolvedRowKey}
             data-row-key={resolvedRowKey}
             data-table-key={storageKey}
-            className={'pm-row ' + (selectedRowKey != null && String(selectedRowKey) === resolvedRowKey ? 'pm-row--selected' : '') + ' ' + ((onRowClick || onRowDoubleClick) ? 'cursor-pointer' : '')}
-            onClick={() => onRowClick?.(row)}
+            className={'pm-row ' + ((selectedRowKey != null && String(selectedRowKey) === resolvedRowKey) || selectedRowKeys?.includes(resolvedRowKey) ? 'pm-row--selected' : '') + ' ' + ((onRowClick || onRowDoubleClick) ? 'cursor-pointer' : '')}
+            onClick={(e) => onRowClick?.(row, e)}
             onDoubleClick={() => onRowDoubleClick?.(row)}
             onContextMenu={(e) => {
             onRowContextMenu?.(row, e);
