@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DualPane from '../../../components/shared/DualPane';
 import { useModalCachedFetch } from '../../../hooks/useModalCachedFetch';
 import { useModalSession } from '../../../context/ModalSessionContext';
@@ -72,57 +72,13 @@ export default function ProductComponentsTab({ productPhc, onComponentsChanged }
 
   const tree = Array.isArray(treeData) ? treeData : (treeData?.tree ?? []);
 
-  const [assigned, setAssigned] = useState([]);
-  const didInitRef = useRef(false);
-
-  // reset only when product changes
-  useEffect(() => {
-    didInitRef.current = false;
-    setAssigned(tabForms[sessionKey]?.assigned ?? []);
-  }, [sessionKey]);
-
-  // initialize once when data is ready (BEFORE paint)
-  useLayoutEffect(() => {
-    if (didInitRef.current) return;
-    if (loading) return;
-
-    const cached = tabForms[sessionKey]?.assigned ?? [];
-    const fromApi = normalizeAssigned(componentData);
-    const seed = cached.length ? cached : fromApi;
-
-    setAssigned(seed);
-    didInitRef.current = true;
-  }, [loading, componentData, sessionKey, tabForms]);
-
-  // persist only after initialization
-  useEffect(() => {
-    if (!didInitRef.current) return;
-    setTabForm(sessionKey, { assigned });
-  }, [assigned, sessionKey, setTabForm]);
-
-  const hydratedRef = useRef(false);
-
-  // Reset hydration when opening a different product
-  useEffect(() => {
-    hydratedRef.current = false;
-    setAssigned(tabForms[sessionKey]?.assigned ?? []);
-  }, [sessionKey]);
-
-  const updateAssigned = (nextOrUpdater) => {
-    setAssigned((prev) =>
-      typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater
-    );
-  };
-
-  // hydrate once from API (do not overwrite user edits on later renders)
-  useEffect(() => {
-    if (hydratedRef.current) return;
-    const fromApi = normalizeAssigned(componentData);
-    if (fromApi.length > 0) {
-      updateAssigned(fromApi);
-    }
-    hydratedRef.current = true;
-  }, [componentData]);
+  // Unsaved changes live in the modal session; until then the saved list is shown.
+  const assigned = useMemo(
+    () => tabForms[sessionKey]?.assigned ?? normalizeAssigned(componentData),
+    [tabForms, sessionKey, componentData]
+  );
+  const updateAssigned = (updater) => setTabForm(sessionKey, { assigned: updater(assigned) });
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   // expand/collapse state for groups/categories
   const [expanded, setExpanded] = useState(new Set());
@@ -356,6 +312,7 @@ export default function ProductComponentsTab({ productPhc, onComponentsChanged }
 
     setAssignSelection([]);
     setAssignAnchor(null);
+    setConfirmRemove(false);
     onComponentsChanged?.();
   }
 
@@ -447,6 +404,31 @@ export default function ProductComponentsTab({ productPhc, onComponentsChanged }
         />
       )}
 
+      {confirmRemove && (
+        <div role="alertdialog" className="shrink-0 px-3 py-2 mb-2 bg-amber-50 border border-amber-200 rounded">
+          <p className="text-xs text-amber-800 font-medium">
+            Removing a Product Component will remove all existing Product Price information for the Component!
+          </p>
+          <div className="flex gap-2 mt-1.5">
+            <button
+              type="button"
+              autoFocus
+              onClick={removeSelected}
+              className="px-2 py-0.5 text-xs bg-red-600 text-white rounded hover:bg-red-700"
+            >
+              Continue
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemove(false)}
+              className="px-2 py-0.5 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <DualPane
         leftTitle={
           isDescMode
@@ -463,7 +445,7 @@ export default function ProductComponentsTab({ productPhc, onComponentsChanged }
         }
         rightTitle="Assigned Products"
         onAdd={addSelected}
-        onRemove={removeSelected}
+        onRemove={() => setConfirmRemove(true)}
         addDisabled={availSelection.length === 0}
         removeDisabled={assignSelection.length === 0}
         leftContent={

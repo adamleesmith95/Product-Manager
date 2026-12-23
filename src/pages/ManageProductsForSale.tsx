@@ -2,9 +2,9 @@
 import { useRef, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import DisplayCategoryBrowser from '../components/DisplayCategoryBrowser';
-import ManageProductsForSaleLegacy from '../ManageProductsForSale.jsx';
+import ProductForSaleModal from '../components/ProductForSaleModal';
 import Modal from '../components/Modal';
-import { ModalSessionProvider, useModalSession } from '../context/ModalSessionContext';
+import { ModalSessionProvider } from '../context/ModalSessionContext';
 import ModalTabButton from '../components/shared/ModalTabButton';
 import DC_GeneralTab from '../tabs/productTables/displayCategory/DC_GeneralTab';
 import { normalizeCode, normalizeDescription, withNavTs } from '../utils/navInterop';
@@ -225,24 +225,9 @@ export default function ManageProductsForSalePage() {
           />
         </div>
   
-        <Modal
-          open={detail.open}
-          onClose={handleClose}
-          title={
-            detail.product
-              ? `Manage Product — ${detail.product.description} (${detail.product.code})`
-              : 'Manage Product'
-          }
-          headerClassName="pcphc-modal-header"
-          titleClassName="pcphc-modal-title"
-          panelClassName="pcphc-modal-panel"
-        >
-          {/* ModalSessionProvider removed — uses the outer one above */}
-          <ManageProductsForSaleLegacy
-            product={detail.product}
-            onClose={handleClose}
-          />
-        </Modal>
+        {detail.open && detail.product && (
+          <ProductForSaleModal key={detail.product.code} product={detail.product} onClose={handleClose} />
+        )}
   
         <Modal
           open={dcDetail.open}

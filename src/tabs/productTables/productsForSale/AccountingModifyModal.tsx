@@ -100,6 +100,12 @@ export default function AccountingModifyModal({ row, revenueLocations, onOk, onC
     }
   };
 
+  const complete =
+    draft.revenue_location_code !== null &&
+    (['earned', 'unearned'] as const).every((prefix) =>
+      ([1, 2, 3] as const).every((n) => (draft[`${prefix}_segment${n}`] ?? '').trim())
+    );
+
   const options = revenueLocations.map((l) => ({ value: l.code, label: l.description }));
   // Keep a current value that the lookup no longer returns (e.g. an inactive location).
   if (row.revenue_location_code !== null && !revenueLocations.some((l) => l.code === row.revenue_location_code)) {
@@ -159,8 +165,13 @@ export default function AccountingModifyModal({ row, revenueLocations, onOk, onC
         )}
         {error && <div role="alert" className="text-sm text-red-700">{error}</div>}
 
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={handleOk} disabled={busy} className="px-6 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
+        <div className="flex items-center justify-end gap-2">
+          {!complete && (
+            <span className="mr-auto text-xs text-amber-700">
+              OK needs a Revenue Location and Earned and Unearned segments 1-3.
+            </span>
+          )}
+          <button type="button" onClick={handleOk} disabled={busy || !complete} className="px-6 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
             OK
           </button>
           <button type="button" onClick={onCancel} className="px-4 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50">

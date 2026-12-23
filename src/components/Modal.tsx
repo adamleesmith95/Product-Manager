@@ -60,6 +60,9 @@ type ModalProps = {
 
 type ModalSizePreset = 'standard' | 'entity';
 
+const openModals: object[] = [];
+const handledKeys = new WeakSet<KeyboardEvent>();
+
 export default function Modal({
   open,
   onClose,
@@ -90,10 +93,26 @@ export default function Modal({
 
   const panelRef = useRef<HTMLDivElement | null>(null);
 
+  // Open modals, newest last, so Escape closes only the one on top.
+  const stackId = useRef({});
+  useEffect(() => {
+    if (!open) return;
+    const id = stackId.current;
+    openModals.push(id);
+    return () => {
+      openModals.splice(openModals.indexOf(id), 1);
+    };
+  }, [open]);
+
   // Close on ESC
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      // handledKeys stops the modal underneath reacting to the same key press
+      if (e.key !== 'Escape' || handledKeys.has(e) || openModals[openModals.length - 1] !== stackId.current) return;
+      handledKeys.add(e);
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
@@ -187,7 +206,7 @@ export default function Modal({
                   aria-selected:shadow-md
                   aria-selected:text-neutral-950
                   aria-selected:font-bold
-                  focus:bg-neutral-300 disabled:cursor-not-allowed`}
+                  focus:bg-neutral-300 disabled:cursor-not-allowed disabled:opacity-50`}
                   onClick={onSave ?? onClose /* fallback no-op to onClose if no handler */}
                   disabled={saveDisabled}
                   aria-label="Save"

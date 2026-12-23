@@ -10,6 +10,8 @@ interface ModalSessionState {
   setDataCache: (key: string, data: any) => void;
   getDataCache: (key: string) => any | undefined;
   clearCache: () => void;
+  /** Drops unsaved tab changes but keeps fetched data. */
+  clearForms: () => void;
 }
 
 const ModalSessionContext = createContext<ModalSessionState | null>(null);
@@ -39,9 +41,11 @@ export function ModalSessionProvider({ children }: { children: ReactNode }) {
     setTabForms({});
   }, []);
 
+  const clearForms = useCallback(() => setTabForms({}), []);
+
   const value = useMemo(
-    () => ({ tabForms, setTabForm, dataCache: dataCache.current, setDataCache, getDataCache, clearCache }),
-    [tabForms, setTabForm, setDataCache, getDataCache, clearCache]
+    () => ({ tabForms, setTabForm, dataCache: dataCache.current, setDataCache, getDataCache, clearCache, clearForms }),
+    [tabForms, setTabForm, setDataCache, getDataCache, clearCache, clearForms]
   );
 
   return <ModalSessionContext.Provider value={value}>{children}</ModalSessionContext.Provider>;
