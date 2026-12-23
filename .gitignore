@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# VB6 reference screenshots (public repo)
+.github/reference/screenshots/
