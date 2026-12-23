@@ -64,7 +64,10 @@ export function RovingList<T>({
     if (idx < 0 || idx >= items.length) return;
     const key = getKey(items[idx]);
     const el = document.getElementById(`${idPrefix}-${encodeURIComponent(key)}`);
-    el?.scrollIntoView({ block: scrollBlock, behavior: "smooth" });
+    if (!el) return;
+
+    // Use native scrollIntoView with nearest (edge) alignment and no smooth animation
+    el.scrollIntoView({ block: "nearest", behavior: "auto" });
   };
 
   const focusItem = (idx: number) => {
@@ -102,36 +105,36 @@ export function RovingList<T>({
     if (!items.length) return;
     const current = Math.max(0, Math.min(items.length - 1, focusedIdx === -1 ? 0 : focusedIdx));
 
-    const go = (idx: number) => {
+    // Move focus without triggering selection (for arrow keys)
+    const moveOnly = (idx: number) => {
       const bounded = Math.max(0, Math.min(items.length - 1, idx));
       focusItem(bounded);
-      if (bounded !== current) onSelect(items[bounded]);
     };
 
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        go(current + 1);
+        moveOnly(current + 1);
         return;
       case "ArrowUp":
         e.preventDefault();
-        go(current - 1);
+        moveOnly(current - 1);
         return;
       case "Home":
         e.preventDefault();
-        go(0);
+        moveOnly(0);
         return;
       case "End":
         e.preventDefault();
-        go(items.length - 1);
+        moveOnly(items.length - 1);
         return;
       case "PageDown":
         e.preventDefault();
-        go(current + pageJump);
+        moveOnly(current + pageJump);
         return;
       case "PageUp":
         e.preventDefault();
-        go(current - pageJump);
+        moveOnly(current - pageJump);
         return;
       case "Enter":
       case " ":
@@ -160,7 +163,7 @@ export function RovingList<T>({
         const hay = `${getSearchText(items[i])}`;
         if (norm(hay).startsWith(q)) {
           e.preventDefault();
-          go(i);
+          moveOnly(i);
           onSelect(items[i]);
           break;
         }

@@ -47,6 +47,10 @@ const groups: NavGroup[] = [
   { key: 'promotion-manager', label: 'Promotion Manager', children: [
     { label: 'Open', path: '/product-manager/promotion-manager' },
   ]},
+  { key: 'upload-tool', label: 'Upload Tool', children: [
+    { label: 'Export', path: '/product-manager/upload-tool/export' },
+    { label: 'Import', path: '/product-manager/upload-tool/import' },
+  ]},
 ];
 
 const STORAGE_KEY = 'pm.navExpandedSections';

@@ -7,6 +7,8 @@ import ManageDisplayGroup from './pages/ManageDisplayGroup';
 // Lazy imports or direct imports depending on your preference:
 const ManageProductsForSale = lazy(() => import('./pages/ManageProductsForSale')); // wraps your existing ManageProductsForSale.jsx (see section 4)
 const ManageProductComponent = lazy(() => import('./pages/ManageProductComponent'));
+const UploadToolExport = lazy(() => import('./pages/UploadToolExport'));
+const UploadToolImport = lazy(() => import('./pages/UploadToolImport'));
 const Placeholder = lazy(() => import('./pages/Placeholder')); // generic placeholder (section 5)
 
 export type RouteItem = {
@@ -42,6 +44,20 @@ export const routes: RouteItem[] = [
     element: <ManageDisplayGroup />,
     title: 'Manage Display Group',
     section: 'Product Tables',
+  },
+
+  // Upload Tool Routes
+  {
+    path: '/product-manager/upload-tool/export',
+    element: <UploadToolExport />,
+    title: 'Upload Tool Export',
+    section: 'Promotion Manager',
+  },
+  {
+    path: '/product-manager/upload-tool/import',
+    element: <UploadToolImport />,
+    title: 'Upload Tool Import',
+    section: 'Promotion Manager',
   },
 
   // Primary headings (each with placeholder subheading for now)
