@@ -182,7 +182,7 @@ export default function Modal({
           <div
             className={
               // Default: indigo header like your screenshot; you can override via headerClassName.
-              `px-4 py-3 border-b bg-indigo-950 flex items-center justify-between ${headerClassName}`
+              `px-4 py-3 border-b bg-indigo-950 text-white flex items-center justify-between ${headerClassName}`
             }
           >
             <div className="min-w-0 flex-1">
