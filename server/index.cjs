@@ -24,12 +24,24 @@ const displayCategoriesRoutes = require('./routes/productTables/displayCategorie
 const displayGroupsRoutes = require('./routes/productTables/displayGroups.cjs');
 const lookupProductsRoutes = require('./routes/lookupProducts.cjs');
 
+let uploadToolRoutes;
+try {
+  uploadToolRoutes = require('./routes/uploadTool.cjs');
+  console.log('[STARTUP] uploadToolRoutes loaded successfully');
+} catch (err) {
+  console.error('[STARTUP] FAILED to load uploadToolRoutes:', err.message);
+  process.exit(1);
+}
+
 app.use('/api', componentsRoutes);
 app.use('/api', productsRoutes);
 app.use('/api', displayCategoriesRoutes);
 app.use('/api/display-groups', displayGroupsRoutes);
 app.use('/api', lookupProductsRoutes);
 app.use('/api', require('./routes/productTables/accounting.cjs'));
+console.log('[STARTUP] About to mount uploadToolRoutes');
+app.use('/api', uploadToolRoutes);
+console.log('[STARTUP] uploadToolRoutes mounted');
 
 /** DB server selector */
 app.get('/api/db-server', (_req, res) => {
