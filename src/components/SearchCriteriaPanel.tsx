@@ -113,13 +113,12 @@ export default function SearchCriteriaPanel({
     setSelectedCategories(selectedCategories.filter((c) => !ids.has(c.id)));
   };
 
-  // Check if ANY filter has content
+  // Active state only narrows the other filters, so it doesn't count on its own
   const hasAnyFilter =
     parsedPhcCodes.length > 0 ||
     parsedComponentCodes.length > 0 ||
     selectedSeasons.length > 0 ||
-    selectedCategories.length > 0 ||
-    activeState !== 'active';
+    selectedCategories.length > 0;
 
   const handleFinish = async () => {
     if (!hasAnyFilter) {
@@ -160,7 +159,7 @@ export default function SearchCriteriaPanel({
   };
 
   return (
-    <div className="bg-white rounded border border-neutral-200 p-6 flex flex-col h-full min-h-0">
+    <div className="bg-white rounded border border-neutral-200 p-6 flex flex-col h-full min-h-0 overflow-y-auto">
       {/* Header with Title and Active State Filter on same row */}
       <div className="shrink-0 mb-6 flex items-start justify-between gap-6">
         <div>
@@ -203,7 +202,7 @@ export default function SearchCriteriaPanel({
       </div>
 
       {/* Dual-List Filters Row — expands and scrolls internally */}
-      <div className="flex-1 min-h-0 grid grid-cols-2 gap-6 mb-6 overflow-y-auto pr-2">
+      <div className="shrink-0 grid grid-cols-1 auto-rows-[16rem] gap-6 mb-6 lg:shrink lg:flex-1 lg:min-h-[16rem] lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
         {/* Row 1: Display Categories Selector (LEFT) */}
         <div className="flex flex-col min-h-0">
           <DualListSelector
