@@ -56,7 +56,7 @@ export default function UploadPanel({ onFileSelect, isLoading, currentDb }: Uplo
   };
 
   return (
-    <div className="bg-white border border-neutral-200 rounded p-8 space-y-6">
+    <div className="h-full flex gap-3">
       {/* Drag Drop Area */}
       <div
         ref={dragOverRef}
@@ -64,7 +64,7 @@ export default function UploadPanel({ onFileSelect, isLoading, currentDb }: Uplo
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={handleClick}
-        className="border-2 border-dashed border-neutral-300 rounded-lg p-12 text-center cursor-pointer transition-colors hover:border-blue-400 hover:bg-blue-50"
+        className="flex-1 min-w-0 overflow-auto flex flex-col bg-white border-2 border-dashed border-neutral-300 rounded p-4 text-center cursor-pointer transition-colors hover:border-blue-400 hover:bg-blue-50"
       >
         <input
           ref={fileInputRef}
@@ -75,23 +75,23 @@ export default function UploadPanel({ onFileSelect, isLoading, currentDb }: Uplo
           className="hidden"
         />
 
-        <svg className="w-12 h-12 mx-auto text-neutral-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg className="w-10 h-10 shrink-0 mx-auto mt-auto text-neutral-400 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3v-6" />
         </svg>
 
         <h3 className="text-lg font-semibold text-neutral-900 mb-1">
           {isLoading ? 'Processing...' : 'Drag and drop your Excel file here'}
         </h3>
-        <p className="text-sm text-neutral-600 mb-4">
+        <p className="text-sm text-neutral-600 mb-2">
           or click to browse
         </p>
-        <p className="text-xs text-neutral-500">
+        <p className="text-xs text-neutral-500 mb-auto">
           Supported format: .xlsx (19-column PMUT export format)
         </p>
       </div>
 
       {/* Instructions */}
-      <div className="bg-neutral-50 border border-neutral-200 rounded p-4 space-y-2">
+      <div className="flex-1 min-w-0 overflow-auto bg-neutral-50 border border-neutral-200 rounded p-3 space-y-2">
         <h4 className="text-sm font-semibold text-neutral-900">File Requirements:</h4>
         <ul className="text-xs text-neutral-700 space-y-1 ml-4 list-disc">
           <li>Excel file format (.xlsx only)</li>
