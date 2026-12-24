@@ -1,5 +1,5 @@
 // src/pages/UploadToolExport.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import SearchCriteriaPanel from '../components/SearchCriteriaPanel';
 
 // Extend Window interface for File System Access API
@@ -18,6 +18,14 @@ declare global {
 export default function UploadToolExport() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [currentDb, setCurrentDb] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/db-server')
+      .then((r) => r.json())
+      .then((data) => setCurrentDb(data.serverKey))
+      .catch((err) => console.error('Failed to fetch current DB:', err));
+  }, []);
 
   const handleExportStart = () => {
     setIsLoading(true);
@@ -99,8 +107,8 @@ export default function UploadToolExport() {
       {/* Header */}
       <div className="shrink-0 pb-4">
         <h1 className="text-2xl font-bold text-blue-900">Upload Tool Export</h1>
-        <p className="text-sm text-neutral-600 mt-1">
-          Export product data, pricing, and components for selected display categories.
+        <p className="text-xs text-neutral-600">
+          Target database: <strong>{currentDb ?? '...'}</strong>
         </p>
       </div>
 

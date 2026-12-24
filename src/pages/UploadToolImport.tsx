@@ -150,11 +150,11 @@ export default function UploadToolImport() {
   const typeBreakdown = validation?.typeBreakdown ?? {};
 
   return (
-    <div className="h-full flex flex-col min-h-0 gap-3 p-4">
+    <div className="h-full flex flex-col min-h-0 gap-3">
       {/* Header: title, file, and rundown of the file */}
       <div className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-2">
         <div>
-          <h1 className="text-xl font-bold text-blue-900">Upload Tool Import</h1>
+          <h1 className="text-2xl font-bold text-blue-900">Upload Tool Import</h1>
           <p className="text-xs text-neutral-600">
             Target database: <strong>{currentDb ?? '...'}</strong>
           </p>
@@ -219,11 +219,13 @@ export default function UploadToolImport() {
       )}
 
       {/* Rows of the selected staged batch(es) */}
-      <div className="flex-[3] min-h-0 overflow-auto border border-neutral-300 rounded bg-white">
+      <div
+        className={`flex-[3] min-h-0 ${
+          selectedBatches.length === 0 ? '' : 'overflow-auto border border-neutral-300 rounded bg-white'
+        }`}
+      >
         {selectedBatches.length === 0 ? (
-          <div className="p-4">
-            <UploadPanel onFileSelect={handleFileSelect} isLoading={isLoading} currentDb={currentDb} />
-          </div>
+          <UploadPanel onFileSelect={handleFileSelect} isLoading={isLoading} currentDb={currentDb} />
         ) : (
           <table className="w-full text-xs">
             <thead className="bg-neutral-100 sticky top-0 z-10">
