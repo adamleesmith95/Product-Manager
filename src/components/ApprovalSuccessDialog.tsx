@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCurrentDbName } from '../hooks/useCurrentDbName';
 
 interface Batch {
   batchId: string;
@@ -16,6 +17,7 @@ export default function ApprovalSuccessDialog({
   onClose,
 }: ApprovalSuccessDialogProps) {
   const totalRecords = approvedBatches.reduce((sum, b) => sum + b.recordsCopied, 0);
+  const dbName = useCurrentDbName();
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -38,7 +40,7 @@ export default function ApprovalSuccessDialog({
         <div className="text-center">
           <h2 className="text-xl font-bold text-neutral-900">Approval Successful</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Batches have been approved and promoted to production
+            Batches have been approved and promoted to {dbName}
           </p>
         </div>
 
@@ -63,7 +65,7 @@ export default function ApprovalSuccessDialog({
         {/* Information */}
         <div className="bg-blue-50 border border-blue-200 rounded p-4 text-sm text-blue-900">
           <p>
-            ✓ Records have been copied to production tables and removed from staging.
+            ✓ Records have been copied to {dbName} tables and removed from staging.
           </p>
         </div>
 
