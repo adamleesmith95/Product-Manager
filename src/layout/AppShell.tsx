@@ -1,6 +1,6 @@
 // src/layout/AppShell.tsx
 import { Suspense, useState, useEffect, useRef } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import SidebarNav from '../components/SidebarNav';
 import Breadcrumbs from '../components/Breadcrumbs';
 
@@ -76,15 +76,18 @@ export default function AppShell() {
 
   return (
     <div className="h-screen w-screen flex bg-neutral-100 text-neutral-900">
-      {/* Sidebar */}
-      <aside className="w-64 bg-white border-r flex flex-col">
-        <div className="px-4 py-3 border-b bg-indigo-950 text-white font-semibold tracking-wide">
-          PRODUCT MANAGER
-        </div>
+      {/* Icon rail */}
+      <nav className="w-10 shrink-0 bg-mtn-dark-blue text-white flex flex-col items-center py-3" aria-label="Primary">
+        <Link to="/" title="Home" className="p-1 rounded hover:bg-white/10">
+          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
+        </Link>
+      </nav>
+
+      {/* Section nav */}
+      <aside className="w-60 bg-white shadow-md z-10 flex flex-col">
         <div className="flex-1 overflow-y-auto">
           <SidebarNav />
         </div>
-
         {/* DB selector footer */}
         <div ref={footerRef} className="relative border-t">
           {dbOpen && (
@@ -133,7 +136,7 @@ export default function AppShell() {
 
       {/* Main */}
       <main className="flex-1 flex flex-col min-w-0">
-        <div className="border-b bg-white shrink-0">
+        <div className="shrink-0">
           <Breadcrumbs pathname={location.pathname} />
         </div>
         {/* overflow-hidden here — each page controls its own scrolling */}

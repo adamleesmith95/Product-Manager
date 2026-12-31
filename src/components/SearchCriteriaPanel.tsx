@@ -235,6 +235,7 @@ export default function SearchCriteriaPanel({
       {/* Action Button — stays fixed at bottom */}
       <div className="shrink-0 pt-4 border-t">
         <Button
+          variant="primary"
           onClick={handleFinish}
           disabled={isLoading || !hasAnyFilter}
           className="w-full"

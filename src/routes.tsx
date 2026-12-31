@@ -50,14 +50,14 @@ export const routes: RouteItem[] = [
   {
     path: '/product-manager/upload-tool/export',
     element: <UploadToolExport />,
-    title: 'Upload Tool Export',
-    section: 'Promotion Manager',
+    title: 'Export',
+    section: 'Upload Tool',
   },
   {
     path: '/product-manager/upload-tool/import',
     element: <UploadToolImport />,
-    title: 'Upload Tool Import',
-    section: 'Promotion Manager',
+    title: 'Import',
+    section: 'Upload Tool',
   },
 
   // Primary headings (each with placeholder subheading for now)

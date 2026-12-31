@@ -117,13 +117,13 @@ export default function SidebarNav() {
   return (
     <nav className="py-2">
       {groups.map((group) => (
-        <div key={group.key} className="border-b">
+        <div key={group.key}>
           <button
-            className="w-full flex items-center justify-between px-4 py-3 hover:bg-neutral-50"
+            className="w-full flex items-center justify-between px-4 py-3 hover:bg-mtn-gray-50"
             onClick={() => toggleGroup(group.key)}
             aria-expanded={isGroupOpen(group.key)}
           >
-            <span className="font-medium text-blue-900">{group.label}</span>
+            <span className="text-sm text-mtn-gray-900">{group.label}</span>
             <svg className={`w-4 h-4 transition-transform ${isGroupOpen(group.key) ? 'rotate-180' : 'rotate-0'}`} viewBox="0 0 20 20" fill="currentColor">
               <path d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" />
             </svg>
@@ -136,8 +136,8 @@ export default function SidebarNav() {
                   key={item.path}
                   to={item.path}
                   className={({ isActive }) =>
-                    `block pl-6 pr-3 py-2 text-sm hover:bg-neutral-50 ${
-                      isActive ? 'text-blue-700 font-medium' : 'text-neutral-700'
+                    `block pl-8 pr-3 py-2.5 text-xs hover:bg-mtn-gray-50 ${
+                      isActive ? 'text-mtn-gray-900 font-bold' : 'text-mtn-gray-700'
                     }`
                   }
                 >

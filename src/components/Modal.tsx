@@ -187,9 +187,9 @@ export default function Modal({
           >
             <div className="min-w-0 flex-1">
               {typeof title === 'string' ? (
-                <div className={`font-semibold truncate ${titleClassName}`}>{title || 'Detail'}</div>
+                <div className={`font-header font-light text-lg truncate ${titleClassName}`}>{title || 'Detail'}</div>
               ) : (
-                <div className="font-semibold truncate">{title ?? 'Detail'}</div>
+                <div className="font-header font-light text-lg truncate">{title ?? 'Detail'}</div>
               )}
             </div>
 

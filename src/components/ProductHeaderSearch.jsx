@@ -179,7 +179,7 @@ const handleUnifiedSearch = () => {
     <div>
       {/* Header */}
       <div className="flex items-center justify-between bg-indigo-950 px-4 py-2 rounded-t-md">
-        <h2 className="text-white text-lg font-semibold">Product Header Search</h2>
+        <h2 className="text-white text-xl font-header font-light">Product Header Search</h2>
       </div>
 
       {/* Collapsed: PHC + Description + Search split button */}

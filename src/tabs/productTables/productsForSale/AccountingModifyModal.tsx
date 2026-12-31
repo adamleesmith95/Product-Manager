@@ -171,7 +171,7 @@ export default function AccountingModifyModal({ row, revenueLocations, onOk, onC
               OK needs a Revenue Location and Earned and Unearned segments 1-3.
             </span>
           )}
-          <button type="button" onClick={handleOk} disabled={busy || !complete} className="px-6 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
+          <button type="button" onClick={handleOk} disabled={busy || !complete} className="px-6 py-1.5 text-sm bg-mtn-dark-blue text-white rounded hover:bg-mtn-dark-blue/90 disabled:opacity-50">
             OK
           </button>
           <button type="button" onClick={onCancel} className="px-4 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50">

@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* Mtn-Connect shell styling (self-hosted font, license in public/fonts) */
+@font-face { font-family: 'Oswald'; font-weight: 300; src: url('/fonts/Oswald-Light.ttf') format('truetype'); font-display: swap; }
+
+@theme {
+  --font-header: 'Oswald', 'Roboto', sans-serif;
+  --color-mtn-dark-blue: rgb(34, 46, 85);
+  --color-mtn-gray-900: rgb(33, 33, 33);
+  --color-mtn-gray-700: rgb(117, 118, 121);
+  --color-mtn-gray-500: rgb(158, 159, 161);
+  --color-mtn-gray-50: rgb(241, 241, 241);
+}
+
+/* Navy fill with white tick on every checkbox */
+input[type='checkbox'] {
+  accent-color: var(--color-mtn-dark-blue);
+}
+
 /* KEEP ONE modal sizing source-of-truth (outside @layer) */
 :root {
 
@@ -63,13 +80,12 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
    * ────────────────────────── */
   .btn {
     @apply inline-flex items-center justify-center
-      rounded-sm
+      rounded-md
       px-4 py-2
-      text-xs font-medium
-      tracking-tight
+      text-sm font-normal
       font-sans
-      shadow-xs
-      shadow-gray-800
+      text-mtn-gray-900
+      shadow-md
       transition;
   }
 
@@ -79,7 +95,7 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
   }
 
   .btn-light {
-    @apply bg-white text-gray-700 hover:bg-gray-50 active:bg-gray-100;
+    @apply bg-white hover:bg-gray-50 active:bg-gray-100;
   }
 
   .btn-light-disabled {
@@ -93,7 +109,7 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
     @apply bg-transparent border-0 border-b border-gray-500 rounded-none
       focus:outline-none focus:ring-0 focus-visible:ring-0
       focus:border-b-3 focus:border-gray-700
-      placeholder:text-gray-800 transition-all;
+      text-sm text-mtn-gray-700 placeholder:text-mtn-gray-700 transition-all;
   }
 
   .pmsearch-button {
@@ -392,7 +408,9 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
 
 .pc-modal-title {
   color: #fff;
-  font-weight: 700;
+  font-family: var(--font-header);
+  font-weight: 300;
+  font-size: 1.125rem;
 }
 
 .pc-modal-body {
@@ -454,7 +472,7 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
 
 /* Shared modal styling */
 .pm-modal-header { background: #1b1a56; color: #fff; }
-.pm-modal-title { color: #fff; font-weight: 700; }
+.pm-modal-title { color: #fff; font-family: var(--font-header); font-weight: 300; font-size: 1.125rem; }
 .pm-modal-body { padding: 16px; }
 
 .pm-tabs-row {
@@ -483,7 +501,7 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
 
 /* Backward-compatible aliases (no @apply) */
 .pc-modal-header { background: #1b1a56; color: #fff; }
-.pc-modal-title { color: #fff; font-weight: 700; }
+.pc-modal-title { color: #fff; font-family: var(--font-header); font-weight: 300; font-size: 1.125rem; }
 .pc-modal-body { padding: 16px; }
 
 .pc-tabs-row {
@@ -512,7 +530,9 @@ font-size: 13px; /* was 16px browser default — drops everything ~1 size */
 
 .pcphc-modal-title {
   color: #fff;
-  font-weight: 700;
+  font-family: var(--font-header);
+  font-weight: 300;
+  font-size: 1.125rem;
 }
 
 /* PHC + PC shared modal panel sizing */
