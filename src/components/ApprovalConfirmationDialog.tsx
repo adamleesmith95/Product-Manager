@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCurrentDbName } from '../hooks/useCurrentDbName';
 
 interface Batch {
   batchId: string;
@@ -21,6 +22,7 @@ export default function ApprovalConfirmationDialog({
   isLoading,
 }: ApprovalConfirmationDialogProps) {
   const totalRecords = selectedBatches.reduce((sum, b) => sum + b.recordCount, 0);
+  const dbName = useCurrentDbName();
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -57,7 +59,7 @@ export default function ApprovalConfirmationDialog({
         {/* Information */}
         <div className="bg-amber-50 border border-amber-200 rounded p-4 text-sm text-amber-900">
           <p>
-            ⚠️ Approved records will be promoted to production and removed from staging.
+            ⚠️ Approved records will be promoted to <strong>{dbName}</strong> and removed from staging.
           </p>
         </div>
 

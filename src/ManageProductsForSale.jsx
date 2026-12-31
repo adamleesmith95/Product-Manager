@@ -28,7 +28,7 @@ const topTabs = ['General', 'Locations' , 'Components', 'Accounting' , 'Pricing'
 //  'Linked Products', 'Comments' , 'Auto-Renew' , 'Display Category Grouping' , 'Sales Modules', //'Auto Applied' ,
 //   'Attributes'];
 
-function initFormFromProduct(product) {
+export function initFormFromProduct(product) {
   const S = (v) => v ?? '';
   const N = (v) => v ?? '';
   const Y = (v) => v === 'Y';

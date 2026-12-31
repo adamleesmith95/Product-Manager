@@ -193,6 +193,7 @@ export default function UploadExportPanel({
       {/* Action Buttons — stays fixed at bottom */}
       <div className="shrink-0 flex gap-3 pt-4 border-t">
         <Button
+          variant="primary"
           onClick={handleFinish}
           disabled={isLoading || selectedCategories.length === 0}
           className="flex-1"

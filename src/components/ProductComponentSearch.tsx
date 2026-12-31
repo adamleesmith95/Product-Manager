@@ -397,7 +397,7 @@ useEffect(() => {
   return (
     <div className="bg-white shadow-md rounded-md border border-gray-300 overflow-hidden">
       <div className="flex items-center bg-indigo-950 px-4 py-2 rounded-t-md shrink-0">
-        <h2 className="text-white text-lg font-semibold">Product Component Search</h2>
+        <h2 className="text-white text-xl font-header font-light">Product Component Search</h2>
       </div>
       <BrowserLayout
         paneBottom={inlineDetailPanel}

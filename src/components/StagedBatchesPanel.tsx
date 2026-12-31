@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ApprovalConfirmationDialog from './ApprovalConfirmationDialog';
 import ApprovalSuccessDialog from './ApprovalSuccessDialog';
+import { useCurrentDbName } from '../hooks/useCurrentDbName';
 
 interface Batch {
   batchId: string;
@@ -28,6 +29,7 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
   const [showApprovalConfirm, setShowApprovalConfirm] = useState(false);
   const [showApprovalSuccess, setShowApprovalSuccess] = useState(false);
   const [approvedBatches, setApprovedBatches] = useState<ApprovedBatch[]>([]);
+  const dbName = useCurrentDbName();
 
   // Fetch pending batches on mount; after new staging (refreshKey > 0) also select the top batch
   useEffect(() => {
@@ -169,7 +171,7 @@ export default function StagedBatchesPanel({ onBackToUpload, embedded = false, r
         <div>
           <h2 className="text-xl font-bold text-neutral-900">Staged Batches</h2>
           <p className="text-sm text-neutral-600 mt-1">
-            Review and approve batches ready for promotion to production
+            Review and approve batches ready for promotion to {dbName}
           </p>
         </div>
       )}

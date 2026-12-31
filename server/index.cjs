@@ -38,6 +38,7 @@ app.use('/api', productsRoutes);
 app.use('/api', displayCategoriesRoutes);
 app.use('/api/display-groups', displayGroupsRoutes);
 app.use('/api', lookupProductsRoutes);
+app.use('/api', require('./routes/productTables/accounting.cjs'));
 console.log('[STARTUP] About to mount uploadToolRoutes');
 app.use('/api', uploadToolRoutes);
 console.log('[STARTUP] uploadToolRoutes mounted');
