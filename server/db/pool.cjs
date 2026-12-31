@@ -17,12 +17,13 @@ function buildConfig(serverKey) {
   return {
     server: SERVERS[serverKey],
     database: 'rtpx2',
+    // The msnodesqlv8 driver reads requestTimeout only from the top level, not from options
+    requestTimeout: 60000,
     options: {
       trustedConnection: true,
       encrypt: false,
       trustServerCertificate: true,
       connectionTimeout: 5000,
-      requestTimeout: 60000,
     },
   };
 }
